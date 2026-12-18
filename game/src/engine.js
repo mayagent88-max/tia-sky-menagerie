@@ -3,6 +3,7 @@
 // that resolves a whole side's attacks as animatable events.
 
 import { buildDeckFromSpec, SUITS } from './cards.js';
+import { rollEdicts, edictById } from './edicts.js';
 
 export const LANES = [
   { id: 'dawn',   name: 'DAWN',   suit: 'comet', glyph: '▲', blessing: '▲ Comet beasts strike with +1 power' },
@@ -34,25 +35,31 @@ function makeSide(rng, spec, life) {
 // meta carries campaign context: { sky, deckName } for log/UI flavour.
 export function newDuel(seed = (Math.random() * 1e9) | 0, opts = {}) {
   const rng = mulberry(seed);
+  const relics = opts.relics ?? [];
   const state = {
     seed, rng, round: 1, turn: 'player', over: null,
-    meta: opts.meta ?? {},
-    player: makeSide(rng, opts.playerSpec, opts.playerLife ?? 24),
+    meta: opts.meta ?? {}, relics, edicts: rollEdicts(rng),
+    firstBeastPlayed: false,
+    player: makeSide(rng, opts.playerSpec, (opts.playerLife ?? 24) + (relics.includes('heart-of-dawn') ? 4 : 0)),
     enemy: makeSide(rng, opts.enemySpec, opts.enemyLife ?? 24),
     stats: { played: 0, slain: 0, damageDealt: 0, resonance: 0, spells: 0, biggestHit: 0 },
     log: [],
   };
   for (let i = 0; i < 5; i++) { drawCard(state, 'player'); drawCard(state, 'enemy'); }
+  if (relics.includes('deep-pockets')) drawCard(state, 'player');
   const sky = state.meta.sky;
   logLine(state, sky
     ? `Sky ${sky.n} — <b>${sky.name}</b>. ${sky.keeper} awaits. <b>Your move.</b>`
     : 'The duel begins. <b>Your move.</b>');
   if (sky) logLine(state, `Trait: <b>${sky.trait.text}</b>`);
+  logLine(state, `Lane Edicts: ${state.edicts.map((id,i)=>`${LANES[i].name} <b>${edictById(id).name}</b> (${edictById(id).text})`).join(' · ')} — they shift every 3 rounds.`);
   return state;
 }
 
 export const other = (side) => (side === 'player' ? 'enemy' : 'player');
 export const keeperName = (state) => state.meta.sky?.keeper ?? 'The Keeper';
+export const hasRelic = (state, side, id) => side === 'player' && (state.relics ?? []).includes(id);
+export const laneEdict = (state, laneIdx) => edictById(state.edicts?.[laneIdx]);
 
 export function logLine(state, html) {
   state.log.push(html);
@@ -78,7 +85,7 @@ export function startTurn(state, side) {
   const s = state[side];
   state.turn = side;
   const trait = state.meta.sky?.trait;
-  const cap = side === 'enemy' && trait?.kind === 'energy' ? 9 : 8;
+  const cap = (side === 'enemy' && trait?.kind === 'energy') || hasRelic(state, side, 'ninth-star') ? 9 : 8;
   s.maxEnergy = Math.min(cap, 2 + state.round);
   s.energy = s.maxEnergy;
   s.playedThisTurn = {};
@@ -88,12 +95,15 @@ export function startTurn(state, side) {
     beast.ready = !beast.frozen;
     if (beast.frozen) beast.frozen = false;
   }
-  // Zenith blessing: Star beasts mend.
-  const zen = s.lanes[1];
-  if (zen && zen.suit === 'star' && zen.health < zen.maxHealth) {
-    zen.health += 1;
-    logLine(state, `<b>${zen.name}</b> mends under the Zenith.`);
-  }
+  // Zenith blessing + mend edicts.
+  s.lanes.forEach((beast, lane) => {
+    if (!beast || beast.health >= beast.maxHealth) return;
+    const ed = laneEdict(state, lane);
+    if ((lane === 1 && beast.suit === 'star') || (ed.kind === 'mend' && beast.suit === ed.suit)) {
+      beast.health += 1;
+      logLine(state, `<b>${beast.name}</b> mends under the ${lane === 1 ? 'Zenith' : ed.name}.`);
+    }
+  });
   // Keeper traits that tick at the start of her turn.
   if (side === 'enemy' && trait?.kind === 'mend' && s.life > 0) {
     s.life = Math.min(40, s.life + 1);
@@ -111,6 +121,9 @@ export function effectivePower(state, side, laneIdx) {
   if (!beast) return 0;
   let p = beast.power + (beast.buffPower || 0);
   if (LANES[laneIdx].suit === beast.suit && beast.suit === 'comet') p += 1; // Dawn blessing
+  const ed = laneEdict(state, laneIdx);
+  if (ed.kind === 'power' && beast.suit === ed.suit) p += 1;
+  if (beast.ability === 'swift' && hasRelic(state, side, 'comet-spurs')) p += 1;
   const trait = state.meta.sky?.trait;
   if (side === 'enemy' && trait?.kind === 'empower' && beast.suit === trait.suit) p += 1;
   return p;
@@ -133,12 +146,14 @@ function trackResonance(state, side, card) {
   logLine(state, `${suit.glyph} <b>${suit.name} Resonance!</b> ${who} second ${suit.name} card — ${suit.resonance}.`);
   const events = [{ type: 'resonance', side, suit: card.suit }];
   if (card.suit === 'comet') {
-    state[foe].life -= 2;
-    if (side === 'player') state.stats.damageDealt += 2;
-    events.push({ type: 'face', side: foe, amount: 2, source: card });
+    const dmg = hasRelic(state, side, 'ember-heart') ? 3 : 2;
+    state[foe].life -= dmg;
+    if (side === 'player') state.stats.damageDealt += dmg;
+    events.push({ type: 'face', side: foe, amount: dmg, source: card });
   } else if (card.suit === 'moon') {
-    s.life = Math.min(30, s.life + 3);
-    events.push({ type: 'heal', side, amount: 3 });
+    const mend = hasRelic(state, side, 'moon-chalice') ? 5 : 3;
+    s.life = Math.min(34, s.life + mend);
+    events.push({ type: 'heal', side, amount: mend });
   } else if (card.suit === 'star') {
     for (const beast of s.lanes) {
       if (!beast) continue;
@@ -146,10 +161,16 @@ function trackResonance(state, side, card) {
       beast.health += 1; beast.maxHealth += 1;
     }
     events.push({ type: 'rally', side });
+    if (hasRelic(state, side, 'star-choir')) { drawCard(state, side); events.push({ type: 'draw', side }); }
   } else if (card.suit === 'wave') {
     drawCard(state, side);
-    s.energy += 1;
+    s.energy += hasRelic(state, side, 'tide-prism') ? 2 : 1;
     events.push({ type: 'draw', side });
+  }
+  if (hasRelic(state, side, 'resonance-lens')) {
+    state[foe].life -= 1;
+    if (side === 'player') state.stats.damageDealt += 1;
+    events.push({ type: 'face', side: foe, amount: 1, source: card });
   }
   checkOver(state);
   return events;
@@ -162,16 +183,37 @@ export function playBeast(state, side, handIdx, laneIdx) {
   if (!card || card.kind !== 'beast' || s.lanes[laneIdx] || !canAfford(state, side, card)) return null;
   s.hand.splice(handIdx, 1);
   s.energy -= card.cost;
+  const ed = laneEdict(state, laneIdx);
   const beast = {
     ...card, uid: uid++, maxHealth: card.health, buffPower: 0,
-    shieldUp: card.ability === 'shield', reborn: false,
-    ready: card.ability === 'swift', frozen: false, justPlayed: true,
+    shieldUp: card.ability === 'shield' || card.ability === 'aegis' ||
+      (ed.kind === 'shield' && card.suit === ed.suit) ||
+      (side === 'player' && !state.firstBeastPlayed && hasRelic(state, side, 'aegis-seed')),
+    reborn: false, edictThorns: ed.kind === 'thorns' && card.suit === ed.suit,
+    ready: card.ability === 'swift' || (ed.kind === 'swift' && card.suit === ed.suit),
+    frozen: false, justPlayed: true,
   };
+  if (side === 'player') state.firstBeastPlayed = true;
+  if (beast.shieldUp && hasRelic(state, side, 'gilded-ward')) {
+    beast.buffPower += 1; beast.health += 1; beast.maxHealth += 1;
+  }
+  if (card.ability === 'venom' && hasRelic(state, side, 'venom-vial')) {
+    beast.health += 2; beast.maxHealth += 2;
+  }
   s.lanes[laneIdx] = beast;
   if (side === 'player') state.stats.played += 1;
   const events = [{ type: 'summon', side, lane: laneIdx, beast }];
   logLine(state, `${side === 'player' ? 'You summon' : `${keeperName(state)} summons`} <b>${card.name}</b>${card.rarity === 'legendary' ? ' ✦' : ''} to the ${LANES[laneIdx].name}.`);
   if (card.ability === 'surge') events.push(...applySurge(state, side, laneIdx, beast));
+  if (card.ability === 'choir') {
+    for (const ally of s.lanes) if (ally && ally !== beast) ally.buffPower = (ally.buffPower || 0) + 1;
+    logLine(state, `<b>${card.name}</b>’s Choir lifts every friendly beast (+1 power).`);
+    events.push({ type: 'rally', side });
+  }
+  if (card.rarity === 'legendary' && hasRelic(state, side, 'legend-banner')) {
+    s.life = Math.min(34, s.life + 3);
+    events.push({ type: 'heal', side, amount: 3 });
+  }
   events.push(...trackResonance(state, side, card));
   checkOver(state);
   return events;
@@ -200,6 +242,17 @@ function applySurge(state, side, laneIdx, beast) {
     drawCard(state, side);
     events.push({ type: 'draw', side });
     logLine(state, `<b>${beast.name}</b> rides the tide — a card drawn.`);
+  } else if (beast.surge === 'heal5') heal(5);
+  else if (beast.surge === 'draw2') {
+    drawCard(state, side); drawCard(state, side);
+    events.push({ type: 'draw', side });
+    logLine(state, `<b>${beast.name}</b> foresees — two cards drawn.`);
+  } else if (beast.surge === 'freezeAll') {
+    for (let lane = 0; lane < 3; lane++) {
+      const t = state[foe].lanes[lane];
+      if (t) { t.frozen = true; events.push({ type: 'freeze', side: foe, lane }); }
+    }
+    logLine(state, `<b>${beast.name}</b> stills every enemy beast.`);
   } else if (beast.surge === 'freeze') {
     const target = state[foe].lanes[laneIdx];
     if (target) {
@@ -218,18 +271,19 @@ export function playSpell(state, side, handIdx, target) {
   if (!card || card.kind !== 'spell' || !canAfford(state, side, card)) return null;
   const foe = other(side);
   const events = [{ type: 'spell', side, card }];
+  const bonus = hasRelic(state, side, 'spellglass') ? 1 : 0;
   const hurt = (tSide, lane, amount) => {
     if (state[tSide].lanes[lane]) events.push(...damageBeast(state, tSide, lane, amount, card));
   };
   switch (card.spell) {
     case 'damage':
       if (!target) return null;
-      hurt(target.side, target.lane, card.amount);
+      hurt(target.side, target.lane, card.amount + bonus);
       logLine(state, `<b>${card.name}</b> crashes down for ${card.amount}.`);
       break;
     case 'drain':
       if (!target) return null;
-      hurt(target.side, target.lane, card.amount);
+      hurt(target.side, target.lane, card.amount + bonus);
       s.life = Math.min(30, s.life + card.amount);
       events.push({ type: 'heal', side, amount: card.amount });
       logLine(state, `<b>${card.name}</b> drinks deep — ${card.amount} dealt, ${card.amount} mended.`);
@@ -253,6 +307,23 @@ export function playSpell(state, side, handIdx, target) {
       logLine(state, `<b>${card.name}</b> freezes <b>${beast.name}</b>.`);
       break;
     }
+    case 'buff33': {
+      if (!target) return null;
+      const beast = state[target.side].lanes[target.lane];
+      if (!beast) return null;
+      beast.buffPower = (beast.buffPower || 0) + 3;
+      beast.health += 3; beast.maxHealth += 3;
+      events.push({ type: 'buff', side: target.side, lane: target.lane });
+      logLine(state, `<b>${card.name}</b> crowns <b>${beast.name}</b> (+3/+3).`);
+      break;
+    }
+    case 'freezeAll':
+      for (let lane = 0; lane < 3; lane++) {
+        const beast = state[foe].lanes[lane];
+        if (beast) { beast.frozen = true; events.push({ type: 'freeze', side: foe, lane }); }
+      }
+      logLine(state, `<b>${card.name}</b> stills every enemy beast.`);
+      break;
     case 'draw2':
       drawCard(state, side); drawCard(state, side);
       events.push({ type: 'draw', side });
@@ -265,7 +336,7 @@ export function playSpell(state, side, handIdx, target) {
       logLine(state, `<b>${card.name}</b> — 6 mended, a card drawn.`);
       break;
     case 'nova':
-      for (let lane = 0; lane < 3; lane++) hurt(foe, lane, card.amount);
+      for (let lane = 0; lane < 3; lane++) hurt(foe, lane, card.amount + bonus);
       logLine(state, `<b>${card.name}</b> drowns every enemy beast for ${card.amount}.`);
       break;
     default:
@@ -280,10 +351,10 @@ export function playSpell(state, side, handIdx, target) {
 }
 
 export function spellNeedsTarget(card) {
-  return ['damage', 'drain', 'buff22', 'freeze'].includes(card.spell);
+  return ['damage', 'drain', 'buff22', 'buff33', 'freeze'].includes(card.spell);
 }
 export function spellTargetSide(card, side) {
-  return card.spell === 'buff22' ? side : other(side);
+  return (card.spell === 'buff22' || card.spell === 'buff33') ? side : other(side);
 }
 
 // Damage a beast; handles shield, venom, thorns, rebirth, echo, death.
@@ -292,6 +363,11 @@ export function damageBeast(state, side, laneIdx, amount, source, isThorns = fal
   const beast = state[side].lanes[laneIdx];
   if (!beast || amount <= 0) return [];
   const events = [];
+  if (beast.ability === 'ward' && source && !source.uid) {
+    logLine(state, `<b>${beast.name}</b>’s Ward shrugs off the spell.`);
+    events.push({ type: 'shieldPop', side, lane: laneIdx });
+    return events;
+  }
   if (beast.shieldUp) {
     beast.shieldUp = false;
     events.push({ type: 'shieldPop', side, lane: laneIdx });
@@ -307,7 +383,7 @@ export function damageBeast(state, side, laneIdx, amount, source, isThorns = fal
   if (beast.health <= 0) {
     if (beast.ability === 'rebirth' && !beast.reborn) {
       beast.reborn = true;
-      beast.health = 1;
+      beast.health = hasRelic(state, side, 'phoenix-ash') ? 3 : 1;
       beast.ready = false;
       events.push({ type: 'rebirth', side, lane: laneIdx, beast });
       logLine(state, `<b>${beast.name}</b> refuses death — reborn at 1 health!`);
@@ -318,18 +394,20 @@ export function damageBeast(state, side, laneIdx, amount, source, isThorns = fal
       if (side === 'enemy') state.stats.slain += 1;
       if (beast.ability === 'echo') {
         drawCard(state, side);
+        if (hasRelic(state, side, 'echo-bell')) drawCard(state, side);
         events.push({ type: 'draw', side });
         logLine(state, 'Its echo draws a card.');
       }
     }
   }
   // Thorns: the attacker (a beast across the lane) takes 2 back.
-  if (!isThorns && beast.ability === 'thorns' && source && source.uid) {
+  if (!isThorns && (beast.ability === 'thorns' || beast.ability === 'aegis' || beast.edictThorns) && source && source.uid) {
     const atkSide = other(side);
     const atkLane = state[atkSide].lanes.findIndex((b) => b && b.uid === source.uid);
     if (atkLane >= 0) {
-      logLine(state, `<b>${beast.name}</b>’s thorns bite back for 2.`);
-      events.push(...damageBeast(state, atkSide, atkLane, 2, beast, true));
+      const bite = hasRelic(state, side, 'thorn-crown') ? 3 : 2;
+      logLine(state, `<b>${beast.name}</b>’s thorns bite back for ${bite}.`);
+      events.push(...damageBeast(state, atkSide, atkLane, bite, beast, true));
     }
   }
   return events;
@@ -363,11 +441,14 @@ export function resolveCombat(state, side) {
       attack.events.push({ type: 'face', side: foe, amount: power, source: beast });
       logLine(state, `<b>${beast.name}</b> strikes ${foe === 'player' ? 'you' : keeperName(state)} for <b>${power}</b>!`);
     }
+    const ed = laneEdict(state, lane);
     const drains = beast.ability === 'drain' ||
-      (LANES[lane].suit === 'moon' && beast.suit === 'moon');
+      (LANES[lane].suit === 'moon' && beast.suit === 'moon') ||
+      (ed.kind === 'drain' && beast.suit === ed.suit);
     if (drains && power > 0 && state[side].lanes[lane] === beast) {
-      state[side].life = Math.min(30, state[side].life + power);
-      attack.events.push({ type: 'heal', side, amount: power });
+      const healed = power + (beast.ability === 'drain' && hasRelic(state, side, 'vampire-moon') ? 1 : 0);
+      state[side].life = Math.min(34, state[side].life + healed);
+      attack.events.push({ type: 'heal', side, amount: healed });
     }
     beast.ready = false;
     attacks.push(attack);
@@ -387,4 +468,8 @@ export function checkOver(state) {
 
 export function endRound(state) {
   state.round += 1;
+  if (state.round % 3 === 1 && state.round > 1) {
+    state.edicts = [state.edicts[2], state.edicts[0], state.edicts[1]];
+    logLine(state, `✦ <b>Lane Edicts shift!</b> ${state.edicts.map((id,i)=>`${LANES[i].name} ${edictById(id).text}`).join(' · ')}`);
+  }
 }

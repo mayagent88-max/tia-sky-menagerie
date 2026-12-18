@@ -3,7 +3,10 @@
 // chronicle. Pure presentation, no rules.
 
 import { SUITS, RARITIES, cardArt } from './cards.js';
-import { LANES, effectivePower } from './engine.js';
+import { LANES, effectivePower, laneEdict } from './engine.js';
+import { keeperIntent, forecast } from './ai.js';
+import { relicById } from './relics.js';
+import { SUITS as SUIT_MAP } from './cards.js';
 import { ROMAN } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
@@ -94,6 +97,8 @@ export function renderAll(state, ui) {
   renderLanes(state, ui);
   renderPlayerHand(state, ui);
   renderLog(state);
+  renderIntent(state);
+  renderRelics(state);
 }
 
 function renderLanes(state, ui) {
@@ -108,6 +113,7 @@ function renderLanes(state, ui) {
       <div class="lane-head">
         <div class="lane-name" style="color:${SUITS[lane.suit].color}">${lane.glyph} ${lane.name} ${lane.glyph}</div>
         <div class="lane-blessing">${lane.blessing}</div>
+        <div class="lane-edict" style="color:${SUITS[laneEdict(state, i).suit].color}">⚖ ${laneEdict(state, i).name}: ${laneEdict(state, i).text}</div>
       </div>
       <div class="slot enemy-slot" data-side="enemy" data-lane="${i}"></div>
       <div class="lane-vs">— ⚔ —</div>
@@ -163,3 +169,28 @@ export function heroEl(side) {
   return document.getElementById(side === 'player' ? 'player-hero' : 'enemy-hero');
 }
 export function setHint(html) { $('hint').innerHTML = html; }
+
+function renderIntent(state) {
+  const bar = $('intent-bar');
+  if (!bar) return;
+  const intent = state.over ? null : keeperIntent(state);
+  const fc = forecast(state);
+  const keeper = state.meta.sky?.keeper ?? 'Keeper';
+  const intentHtml = intent
+    ? `👁 <b>${keeper}’s intent:</b> ${intent.kind === 'beast'
+        ? `summon <b>${intent.card.name}</b> (${intent.card.power}/${intent.card.health}) → ${LANES[intent.lane].name}`
+        : `cast <b>${intent.card.name}</b>`}`
+    : `👁 <b>${keeper}’s intent:</b> holding her cards…`;
+  bar.innerHTML = `<span>${intentHtml}</span>` +
+    `<span class="forecast${fc.face ? ' danger' : ''}">Forecast: ${fc.face ? `−${fc.face} Moonheart if lanes stay open` : 'no open-lane damage'}</span>` +
+    `<span class="coach">🧭 ${fc.coach}</span>`;
+}
+function renderRelics(state) {
+  const bar = $('relic-bar');
+  if (!bar) return;
+  const owned = (state.relics ?? []).map(relicById).filter(Boolean);
+  bar.innerHTML = owned.length
+    ? `<span class="relic-bar-label">RELICS</span>` + owned.map((r) =>
+        `<span class="relic-chip" style="color:${SUIT_MAP[r.suit].color}" title="${r.name} — ${r.text}">${r.glyph} ${r.name}</span>`).join('')
+    : `<span class="relic-bar-label">RELICS</span><span class="relic-none">win a sky to draft 1 of 18 relics</span>`;
+}

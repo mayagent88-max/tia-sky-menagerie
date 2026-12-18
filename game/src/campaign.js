@@ -62,7 +62,7 @@ export const SKIES = [
     spec: [['dawn-lamb',3],['aurora-deer',2],['gilded-crane',2],['aegis-turtle',2],['aurora-deer',1],
            ['mist-eel',1],['starblessing',2],['kindle-sprite',1],['night-owl',2],
            ['ember-fox',2],['tide-imp',2],
-           ['selene-priestess',1],['umbral-stag',1],['moonbite',1]],
+           ['selene-priestess',1],['umbral-stag',1],['moonbite',1],['aegis-lioness',1],['choir-of-dawn',1]],
   },
   {
     n: 6, name: 'Stormcrown Peaks', keeper: 'Tempest', title: 'Keeper of Thunder',
@@ -74,7 +74,7 @@ export const SKIES = [
     quote: '“Thunder answers only to me.”',
     spec: [['mist-eel',2],['tide-imp',2],['mirror-siren',2],['reef-serpent',2],['riptide-shark',2],
            ['storm-kraken',1],['undertow',3],['second-wind',2],['maelstrom',2],['ember-fox',2],
-           ['ash-cheetah',2],['cometfall',2]],
+           ['ash-cheetah',2],['cometfall',2],['storm-choir',1],['tide-lynx',1]],
   },
   {
     n: 7, name: 'Pyre of the Ninth Sun', keeper: 'Ignara', title: 'Keeper of the Pyre',
@@ -86,7 +86,7 @@ export const SKIES = [
     quote: '“Everything burns. Some things shine first.”',
     spec: [['kindle-sprite',2],['cinder-pup',2],['ember-fox',3],['ash-cheetah',2],['flare-hawk',3],
            ['meteor-boar',2],['solar-drake',1],['pyre-titan',1],['cometfall',3],['supernova',1],
-           ['mist-eel',2],['undertow',2]],
+           ['mist-eel',2],['undertow',2],['ash-wyvern',1],['wildfire-choir',1]],
   },
   {
     n: 8, name: 'Abyssal Trench', keeper: 'Nerezza', title: 'Keeper of the Deep',
@@ -98,7 +98,7 @@ export const SKIES = [
     quote: '“Death is merely a change of depth.”',
     spec: [['dusk-moth',2],['veil-cat',3],['grave-bat',2],['night-owl',2],['selene-priestess',2],
            ['umbral-stag',2],['void-revenant',1],['eclipse-wyrm',1],['moonbite',2],['umbral-grasp',2],
-           ['mirror-siren',2],['reef-serpent',1],['undertow',2]],
+           ['mirror-siren',2],['reef-serpent',1],['undertow',2],['veil-warden',1],['dream-eater',1]],
   },
   {
     n: 9, name: 'Throne of the Nine Skies', keeper: 'Seraphelle', title: 'First Keeper, Warden of All Skies',
@@ -111,7 +111,7 @@ export const SKIES = [
     spec: [['solar-drake',1],['eclipse-wyrm',1],['sunforge-golem',1],['storm-kraken',1],
            ['ember-fox',2],['night-owl',2],['halo-lion',2],['reef-serpent',2],
            ['cometfall',2],['moonbite',2],['starblessing',2],['undertow',2],
-           ['veil-cat',2],['dawn-lamb',2]],
+           ['veil-cat',2],['dawn-lamb',2],['queen-of-eclipses',1],['first-star-seraph',1]],
   },
 ];
 
@@ -120,7 +120,7 @@ export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
 
 // ---- persistent progress -------------------------------------------------
 const KEY = 'sky-menagerie-progress-v2';
-const fallback = { unlocked: 1, cleared: [], deckId: 'comet-rush', skyN: 1, wins: 0, duels: 0 };
+const fallback = { unlocked: 1, cleared: [], deckId: 'comet-rush', skyN: 1, wins: 0, duels: 0, relics: [], endless: 0 };
 
 export function loadProgress() {
   try {
@@ -129,6 +129,8 @@ export function loadProgress() {
     const p = { ...fallback, ...JSON.parse(raw) };
     p.unlocked = Math.min(9, Math.max(1, p.unlocked | 0));
     p.cleared = Array.isArray(p.cleared) ? p.cleared.filter((n) => n >= 1 && n <= 9) : [];
+    p.relics = Array.isArray(p.relics) ? p.relics : [];
+    p.endless = Math.max(0, p.endless | 0);
     return p;
   } catch { return { ...fallback }; }
 }

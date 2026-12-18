@@ -13,6 +13,7 @@ import { STARTER_DECKS, deckById } from './decks.js';
 import { SKIES, ROMAN, skyByN, loadProgress, saveProgress, recordResult } from './campaign.js';
 import { startSky, floaterAt, sparksAt, shakeScreen, turnFlash, confetti } from './fx.js';
 import { sfx, startPad, setMuted, isMuted } from './audio.js';
+import { draftOffer, relicById } from './relics.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -88,9 +89,11 @@ function renderCampaign() {
 
   $('btn-start').innerHTML = `⚔&nbsp; Duel ${sky.keeper} — Sky ${ROMAN[sky.n - 1]}`;
   const clearedCount = progress.cleared.length;
+  $('btn-endless').classList.toggle('hidden', clearedCount !== 9);
+  $('btn-endless').textContent = `♾ Endless Ascension Lv.${(progress.endless || 0) + 1}`;
   $('progress-line').textContent = clearedCount === 9
-    ? '👑 All nine skies conquered — you are Keeper of the Nine Skies. Replay any sky!'
-    : `Progress: ${clearedCount}/9 skies conquered · ${progress.wins} wins in ${progress.duels} duels · saved on this device`;
+    ? `👑 All nine skies conquered · ${(progress.relics || []).length}/18 relics · Endless Ascension Lv.${(progress.endless || 0) + 1} awaits`
+    : `Progress: ${clearedCount}/9 skies · ${(progress.relics || []).length}/18 relics drafted · ${progress.wins} wins in ${progress.duels} duels · saved on this device`;
 }
 
 // ---------- event animation ----------
@@ -314,6 +317,7 @@ function showEnd() {
   let outcome = { newlyUnlocked: null, firstClear: false };
   if (!resultRecorded && sky) {
     outcome = recordResult(progress, sky.n, won);
+    if (won && state.meta.endless) { progress.endless = (progress.endless || 0) + 1; saveProgress(progress); }
     resultRecorded = true;
   }
   $('end-screen').classList.toggle('defeat', !won);
@@ -351,6 +355,7 @@ function showEnd() {
     <div class="end-stat"><div class="v">${s.slain}</div><div class="k">BEASTS SLAIN</div></div>
     <div class="end-stat"><div class="v">${s.damageDealt}</div><div class="k">DAMAGE DEALT</div></div>
     <div class="end-stat"><div class="v">${s.resonance}</div><div class="k">RESONANCES</div></div>`;
+  renderRelicDraft(won, sky);
   const nextBtn = $('btn-next');
   if (won && sky && sky.n < 9 && progress.unlocked > sky.n) {
     nextBtn.textContent = `Sky ${ROMAN[sky.n]}: ${skyByN(sky.n + 1).name} ⏵`;
@@ -364,15 +369,56 @@ function showEnd() {
   if (won) { sfx.win(); confetti(); } else sfx.lose();
 }
 
-function startDuel(seed) {
+function renderRelicDraft(won, sky) {
+  const box = $('relic-draft');
+  if (!won) {
+    const owned = (progress.relics || []).map(relicById).filter(Boolean);
+    box.className = 'relic-draft defeat-loadout';
+    box.innerHTML = `<h3>YOUR RELIC LOADOUT (${owned.length}/18)</h3>` +
+      (owned.length
+        ? `<div class="draft-row">${owned.slice(-3).map((r) =>
+            `<div class="draft-card"><div class="draft-glyph" style="color:${SUITS[r.suit].color}">${r.glyph}</div><b>${r.name}</b><small>${r.text}</small></div>`).join('')}</div>
+           <p class="draft-note">Win any sky to draft another relic — relics persist across every duel.</p>`
+        : `<p class="draft-note">No relics yet — win a sky to draft 1 of 18.</p>`);
+    return;
+  }
+  const offer = draftOffer(progress.relics || [], (sky?.n ?? 1) + progress.wins);
+  box.className = 'relic-draft';
+  box.innerHTML = `<h3>✦ RELIC DRAFT — choose 1 of 3 (persists forever)</h3>
+    <div class="draft-row">${offer.map((r) =>
+      `<button class="draft-card" data-relic="${r.id}">
+         <div class="draft-glyph" style="color:${SUITS[r.suit].color}">${r.glyph}</div>
+         <b>${r.name}</b><small>${r.text}</small></button>`).join('')}</div>`;
+  box.querySelectorAll('.draft-card').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.dataset.relic;
+      if (!(progress.relics || []).includes(id)) {
+        progress.relics = [...(progress.relics || []), id];
+        if (!stageScene._staged) saveProgress(progress);
+      }
+      sfx.resonance();
+      box.innerHTML = `<h3>✦ ${relicById(id).name} claimed — ${(progress.relics || []).length}/18 relics</h3>
+        <p class="draft-note">${relicById(id).text} It bends every duel from now on.</p>`;
+    });
+  });
+}
+
+let endlessMode = false;
+function startDuel(seed, endless = false) {
+  endlessMode = endless;
   const sky = skyByN(selectedSkyN);
   const deck = deckById(selectedDeckId);
+  const endlessSky = endless
+    ? { ...skyByN(9), name: `Endless Ascension Lv.${(progress.endless || 0) + 1}`,
+        life: 28 + 5 * (progress.endless || 0) }
+    : sky;
   state = newDuel(seed, {
     playerSpec: deck.spec,
-    enemySpec: sky.spec,
+    enemySpec: endlessSky.spec,
     playerLife: 24,
-    enemyLife: sky.life,
-    meta: { sky, deckName: deck.name },
+    enemyLife: endlessSky.life,
+    relics: progress.relics || [],
+    meta: { sky: endlessSky, deckName: deck.name, endless },
   });
   busy = false;
   resultRecorded = false;
@@ -395,6 +441,7 @@ function backToTitle() {
 // ---------- wiring ----------
 function wire() {
   $('btn-start').addEventListener('click', () => { sfx.summon(); startDuel(); });
+  $('btn-endless').addEventListener('click', () => { sfx.summon(); startDuel(undefined, true); });
   $('btn-how').addEventListener('click', () => show('how-screen'));
   $('btn-how-back').addEventListener('click', () => show('title-screen'));
   $('btn-again').addEventListener('click', () => startDuel());
@@ -466,7 +513,7 @@ function titleFan() {
   const fan = $('title-fan');
   ['solar-drake', 'eclipse-wyrm', 'zenith-whale', 'storm-kraken'].forEach((id, i) => {
     const el = cardElement(cardById(id));
-    el.style.transform = `scale(.92) rotate(${(i - 1.5) * 7}deg) translateY(${Math.abs(i - 1.5) * 10}px)`;
+    el.style.transform = `scale(.76) rotate(${(i - 1.5) * 7}deg) translateY(${Math.abs(i - 1.5) * 10}px)`;
     fan.appendChild(el);
   });
 }
@@ -475,8 +522,9 @@ function titleFan() {
 // Real game states arranged deterministically: a mid-climb campaign screen,
 // a Resonance turn against a mid-ladder Keeper, and two different endings.
 function stageScene(name) {
+  stageScene._staged = true;
   if (name === 'title') {
-    progress = { unlocked: 4, cleared: [1, 2, 3], deckId: 'moonlit-drain', skyN: 4, wins: 5, duels: 8 };
+    progress = { unlocked: 4, cleared: [1, 2, 3], deckId: 'moonlit-drain', skyN: 4, wins: 5, duels: 8, relics: ['ember-heart','aegis-seed','tide-prism'], endless: 0 };
     selectedSkyN = 4;
     selectedDeckId = 'moonlit-drain';
     renderCampaign();
@@ -491,8 +539,10 @@ function stageScene(name) {
     enemySpec: sky.spec,
     playerLife: 24,
     enemyLife: sky.life,
+    relics: ['ember-heart', 'aegis-seed', 'tide-prism'],
     meta: { sky, deckName: 'Comet Rush' },
   });
+  state.edicts = ['ember', 'zenith', 'moonveil'];
   busy = true;
   const put = (side, lane, id, mods = {}) => {
     const card = cardById(id);
@@ -535,17 +585,15 @@ function stageScene(name) {
   show('table-screen');
   setHint('▲ <b>Comet Resonance</b> triggered! Play a Wave card to draw + refund. <b>End Turn</b> attacks.');
   render();
-  resonanceBanner('comet', 'player');
-  clearTimeout(resonanceBanner._t); // keep the banner up for the cover shot
-  $('resonance-banner').classList.add('staged');
+  $('resonance-banner').classList.add('hidden'); // cover stays unobstructed
   if (name === 'win' || name === 'loss') {
     $('resonance-banner').classList.add('hidden');
     // Staged endings use their own sky context and honest, different numbers.
     const endSky = skyByN(name === 'win' ? 2 : 4);
     state.meta.sky = endSky;
     progress = name === 'win'
-      ? { unlocked: 3, cleared: [1, 2], deckId: 'comet-rush', skyN: 2, wins: 3, duels: 5 }
-      : { unlocked: 4, cleared: [1, 2, 3], deckId: 'comet-rush', skyN: 4, wins: 5, duels: 9 };
+      ? { unlocked: 3, cleared: [1, 2], deckId: 'comet-rush', skyN: 2, wins: 3, duels: 5, relics: ['ember-heart'], endless: 0 }
+      : { unlocked: 4, cleared: [1, 2, 3], deckId: 'comet-rush', skyN: 4, wins: 5, duels: 9, relics: ['ember-heart','aegis-seed','tide-prism'], endless: 0 };
     resultRecorded = true; // staged: do not touch saved progress
     state.over = name === 'win' ? 'player' : 'enemy';
     state.round = name === 'win' ? 8 : 11;

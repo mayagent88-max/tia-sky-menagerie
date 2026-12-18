@@ -22,12 +22,13 @@
       <h1 class="game-title">SKY<br>MENAGERIE</h1>
       <p class="game-subtitle">— Duel of the Nine Skies —</p>
       <p class="title-blurb">Climb nine skies, each ruled by its own Keeper.
-        Summon sky-beasts to three lanes, trigger suit <b>Resonance</b>, and
-        bring every Keeper’s Moonheart to zero.</p>
+        Draft <b>relics</b>, bend shifting <b>Lane Edicts</b>, read her
+        telegraphed <b>intent</b>, trigger suit <b>Resonance</b> — then face
+        the <b>Endless Ascension</b>.</p>
       <div id="title-fan" aria-hidden="true"></div>
       <div class="title-features">
-        <span>40 cards</span><span>3 starter decks</span><span>9 Keepers</span>
-        <span>suit Resonance</span><span>legendary foil</span>
+        <span>64 cards</span><span>18 relics</span><span>9 Lane Edicts</span>
+        <span>9 Keepers</span><span>intent forecast</span><span>Endless Ascension</span>
       </div>
       <div class="title-legend">
         <span><b class="c-comet">▲ Comet</b> strikes first</span>
@@ -45,6 +46,7 @@
       <div id="deck-picker"></div>
       <div class="title-buttons">
         <button id="btn-start" class="btn btn-gold">⚔&nbsp; Begin the Duel</button>
+        <button id="btn-endless" class="btn btn-ghost hidden">♾ Endless Ascension</button>
         <button id="btn-how" class="btn btn-ghost">How to Play</button>
       </div>
       <div id="progress-line"></div>
@@ -75,7 +77,15 @@
       <li>Abilities: <b>Swift</b> attacks at once · <b>Shield</b> ignores first hit ·
           <b>Venom</b> slays anything it wounds · <b>Drain</b> heals your Moonheart ·
           <b>Echo</b> draws when it falls · <b>Thorns</b> bites its attacker for 2 ·
-          <b>Rebirth</b> returns once at 1 health. Rarity: ● common ◆ rare ✦ legendary.</li>
+          <b>Rebirth</b> returns once at 1 health · <b>Choir</b> lifts friendly beasts ·
+          <b>Aegis</b> is Shield + Thorns · <b>Ward</b> shrugs off spells.
+          Rarity: ● common ◆ rare ✦ legendary.</li>
+      <li><b>Lane Edicts</b> empower one suit per lane and <b>shift every 3 rounds</b>.
+          The bar above the lanes telegraphs the Keeper’s likely next play and
+          forecasts incoming Moonheart damage.</li>
+      <li><b>Relic draft:</b> win a sky, choose 1 of 3 relics (18 total) — they
+          persist and bend every later duel. Clear all nine skies to unlock the
+          <b>Endless Ascension</b>: Seraphelle returns stronger each level.</li>
       <li>Keys <kbd>1</kbd>–<kbd>8</kbd> pick a card, <kbd>Enter</kbd> ends the turn,
           <kbd>Esc</kbd> cancels.</li>
     </ol>
@@ -128,6 +138,7 @@
         <div id="enemy-hand" class="hand hand-enemy"></div>
       </div>
 
+      <div id="intent-bar"></div>
       <div id="lanes"></div>
 
       <div id="player-row" class="hero-row">
@@ -145,6 +156,7 @@
         <button id="btn-end" class="btn btn-gold btn-end">End Turn ⏵</button>
       </div>
 
+      <div id="relic-bar"></div>
       <div id="player-hand" class="hand hand-player"></div>
       <div id="hint">Pick a card, then choose a lane.</div>
     </div>
@@ -164,6 +176,7 @@
     <p id="end-text">The Keeper bows.</p>
     <div id="end-banner" class="hidden"></div>
     <div id="end-stats"></div>
+    <div id="relic-draft" class="hidden"></div>
     <div class="end-buttons">
       <button id="btn-next" class="btn btn-gold hidden">Next Sky ⏵</button>
       <button id="btn-again" class="btn btn-gold">↻&nbsp; Duel Again</button>

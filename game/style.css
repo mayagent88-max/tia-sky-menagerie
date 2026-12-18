@@ -362,3 +362,66 @@ body.shake-screen{animation:screenShake .4s ease}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:1}
 @media (max-width:1100px){#log-panel{display:none}.game-title{font-size:46px}
   .campaign-card{width:auto}.title-card{display:none}}
+
+/* ---------- v3: intent, relics, edicts, draft ---------- */
+#intent-bar{display:flex;gap:16px;justify-content:center;align-items:center;flex-wrap:wrap;
+  width:100%;margin-top:5px;padding:4px 16px;font-size:13.5px;color:#e6defc;
+  background:rgba(14,11,44,.78);border:1.5px solid rgba(179,136,255,.5);border-radius:999px}
+#intent-bar b{color:#fff}
+#intent-bar .forecast{color:#7be495;font-weight:bold}
+#intent-bar .forecast.danger{color:#ff9db8}
+#intent-bar .coach{color:var(--gold-2)}
+#intent-bar .coach b{color:#fff}
+#relic-bar{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;
+  margin-top:4px;font-size:12.5px}
+.relic-bar-label{letter-spacing:.22em;color:var(--gold);font-size:11px;font-weight:bold}
+.relic-chip{border:1.2px solid rgba(242,193,78,.5);border-radius:999px;padding:1px 10px;
+  background:rgba(242,193,78,.09);font-weight:bold}
+.relic-none{color:var(--dim)}
+.lane-edict{font-size:11.8px;font-weight:bold;letter-spacing:.02em;white-space:nowrap}
+.slot{height:134px}
+.slot .card{transform:scale(.86)}
+.hand-player{padding-top:10px;margin-top:-14px}
+.lane{padding:6px 12px 8px}
+#lanes{padding:4px 0 0}
+.game-title{font-size:50px}
+#title-fan{height:152px}
+.title-blurb{font-size:15px;line-height:1.5}
+.end-card{padding:20px 46px 24px;max-width:920px}
+#end-emblem{font-size:46px}
+#end-title{font-size:48px;margin:2px 0}
+#end-text{font-size:16px;margin-bottom:10px}
+.end-banner{margin-bottom:12px;padding:8px 18px}
+#end-stats{margin-bottom:14px}
+.end-stat{padding:7px 16px}
+.end-stat .v{font-size:26px}
+.relic-draft{margin:0 auto 16px;max-width:760px}
+.relic-draft h3{font-size:15px;letter-spacing:.18em;color:var(--gold-2);margin-bottom:9px}
+.draft-row{display:flex;gap:12px;justify-content:center}
+.draft-card{flex:1;max-width:238px;cursor:pointer;font-family:inherit;color:var(--ink);
+  background:linear-gradient(180deg,rgba(242,193,78,.14),rgba(255,255,255,.04));
+  border:1.8px solid rgba(242,193,78,.6);border-radius:16px;padding:10px 14px;
+  display:flex;flex-direction:column;gap:3px;align-items:center;
+  transition:transform .13s,box-shadow .13s}
+.draft-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.55),0 0 22px rgba(242,193,78,.5)}
+.draft-card b{font-size:16px;color:#fff}
+.draft-card small{font-size:12.8px;line-height:1.4;color:#d9d2f2}
+.draft-glyph{font-size:30px;line-height:1}
+.draft-note{font-size:13.5px;color:var(--dim);margin-top:8px}
+#resonance-banner{top:auto;bottom:24%;font-size:19px;padding:6px 24px}
+.slot{height:124px}
+.slot .card{transform:scale(.80)}
+.lane-head{margin-bottom:2px}
+.lane-name{font-size:14px}
+.hero{padding:5px 14px 5px 8px}
+.hero-portrait{width:46px;height:46px}
+#relic-bar{margin-top:2px;position:relative;z-index:5}
+.hand-player{margin-top:-10px;padding-top:6px}
+.hand-player .card{transform:scale(.94);transform-origin:50% 100%}
+.hand-player .card:hover{transform:translateY(-18px) scale(1.06)}
+#hint{padding:0;min-height:20px;font-size:13.5px}
+#title-fan{height:138px;margin-top:4px}
+#title-fan .card{transform-origin:50% 0}
+.title-features{position:relative;z-index:6;margin-top:2px}
+#title-fan{height:124px}
+.title-features{margin-top:8px}

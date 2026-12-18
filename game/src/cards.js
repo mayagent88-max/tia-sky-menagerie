@@ -1,4 +1,4 @@
-// cards.js — the Sky Menagerie card pool: 40 original cards across four
+// cards.js — the Sky Menagerie card pool: 64 original cards across four
 // suits (Comet, Moon, Star, Wave), three rarities, seven abilities, and
 // procedural SVG art that varies per card (species silhouette, palette,
 // backdrop motif; legendaries get sunburst rays and a crown).
@@ -69,7 +69,33 @@ export const CARD_POOL = [
   { id:'undertow',      name:'Undertow',      suit:'wave', kind:'spell', rarity:'common',    cost:1, spell:'freeze', look:'spell', text:'<b>Freeze</b> an enemy beast a round.' },
   { id:'second-wind',   name:'Second Wind',   suit:'wave', kind:'spell', rarity:'common',    cost:2, spell:'draw2', look:'spell', text:'Draw <b>2 cards</b>.' },
   { id:'maelstrom',     name:'Maelstrom',     suit:'wave', kind:'spell', rarity:'rare',      cost:4, spell:'nova', amount:2, look:'spell', text:'Deal <b>2 damage</b> to all enemy beasts.' },
+  // ---- v3 expansion: Choir / Aegis / Ward + new surges & spells ----
+  { id:'spark-lynx', name:'Spark Lynx', suit:'comet', kind:'beast', rarity:'common', cost:2, power:3, health:2, ability:'choir', look:'cheetah', text:'<b>Choir</b> — other friendly beasts +1 power.' },
+  { id:'ash-wyvern', name:'Ash Wyvern', suit:'comet', kind:'beast', rarity:'rare', cost:5, power:6, health:4, ability:'swift', look:'drake', text:'<b>Swift</b> — attacks at once.' },
+  { id:'cinder-oracle', name:'Cinder Oracle', suit:'comet', kind:'beast', rarity:'rare', cost:3, power:3, health:3, ability:'surge', surge:'draw1', look:'owl', text:'<b>Surge</b> — draw a card.' },
+  { id:'dawnbrand', name:'Dawnbrand', suit:'comet', kind:'spell', rarity:'common', cost:2, spell:'damage', amount:2, look:'spell', text:'Deal <b>2 damage</b> to a beast.' },
+  { id:'wildfire-choir', name:'Wildfire Choir', suit:'comet', kind:'beast', rarity:'rare', cost:4, power:4, health:4, ability:'choir', look:'sprite', text:'<b>Choir</b> — other friendly beasts +1 power.' },
+  { id:'ninth-sun-phoenix', name:'Ninth-Sun Phoenix', suit:'comet', kind:'beast', rarity:'legendary', cost:7, power:7, health:7, ability:'rebirth', look:'hawk', text:'<b>Rebirth</b> — first death returns at 1.' },
+  { id:'moonlit-fox', name:'Moonlit Fox', suit:'moon', kind:'beast', rarity:'common', cost:2, power:2, health:3, ability:'drain', look:'fox', text:'<b>Drain</b> — heals you as it strikes.' },
+  { id:'grave-choir', name:'Grave Choir', suit:'moon', kind:'beast', rarity:'rare', cost:4, power:3, health:5, ability:'choir', look:'priestess', text:'<b>Choir</b> — other friendly beasts +1 power.' },
+  { id:'veil-warden', name:'Veil Warden', suit:'moon', kind:'beast', rarity:'rare', cost:4, power:3, health:6, ability:'aegis', look:'golem', text:'<b>Aegis</b> — Shield, and Thorns bite for 2.' },
+  { id:'lunar-tide', name:'Lunar Tide', suit:'moon', kind:'spell', rarity:'rare', cost:3, spell:'drain', amount:3, look:'spell', text:'Deal <b>3 damage</b> to a beast. Heal 3.' },
+  { id:'dream-eater', name:'Dream Eater', suit:'moon', kind:'beast', rarity:'rare', cost:5, power:5, health:5, ability:'drain', look:'bat', text:'<b>Drain</b> — heals you as it strikes.' },
+  { id:'queen-of-eclipses', name:'Queen of Eclipses', suit:'moon', kind:'beast', rarity:'legendary', cost:8, power:8, health:9, ability:'surge', surge:'heal5', look:'priestess', text:'<b>Surge</b> — mend your Moonheart for 5.' },
+  { id:'starlight-foal', name:'Starlight Foal', suit:'star', kind:'beast', rarity:'common', cost:2, power:2, health:3, ability:'shield', look:'deer', text:'<b>Shield</b> — ignores the first hit.' },
+  { id:'choir-of-dawn', name:'Choir of Dawn', suit:'star', kind:'beast', rarity:'common', cost:3, power:2, health:4, ability:'choir', look:'seraph', text:'<b>Choir</b> — other friendly beasts +1 power.' },
+  { id:'aegis-lioness', name:'Aegis Lioness', suit:'star', kind:'beast', rarity:'rare', cost:4, power:4, health:6, ability:'aegis', look:'lion', text:'<b>Aegis</b> — Shield, and Thorns bite for 2.' },
+  { id:'radiant-ward', name:'Radiant Ward', suit:'star', kind:'spell', rarity:'rare', cost:2, spell:'buff33', look:'spell', text:'Give a friendly beast <b>+3/+3</b>.' },
+  { id:'zenith-oracle', name:'Zenith Oracle', suit:'star', kind:'beast', rarity:'rare', cost:4, power:3, health:5, ability:'surge', surge:'draw2', look:'owl', text:'<b>Surge</b> — draw 2 cards.' },
+  { id:'first-star-seraph', name:'First-Star Seraph', suit:'star', kind:'beast', rarity:'legendary', cost:8, power:8, health:10, ability:'aegis', look:'seraph', text:'<b>Aegis</b> — Shield, and Thorns bite for 2.' },
+  { id:'tide-lynx', name:'Tide Lynx', suit:'wave', kind:'beast', rarity:'common', cost:2, power:3, health:2, ability:'venom', look:'cheetah', text:'<b>Venom</b> — slays anything it wounds.' },
+  { id:'storm-choir', name:'Storm Choir', suit:'wave', kind:'beast', rarity:'rare', cost:4, power:3, health:4, ability:'choir', look:'siren', text:'<b>Choir</b> — other friendly beasts +1 power.' },
+  { id:'abyss-warden', name:'Abyss Warden', suit:'wave', kind:'beast', rarity:'rare', cost:5, power:4, health:7, ability:'ward', look:'kraken', text:'<b>Ward</b> — spells cannot wound it.' },
+  { id:'stillwater', name:'Stillwater', suit:'wave', kind:'spell', rarity:'rare', cost:3, spell:'freezeAll', look:'spell', text:'<b>Freeze</b> all enemy beasts a round.' },
+  { id:'deep-oracle', name:'Deep Oracle', suit:'wave', kind:'beast', rarity:'rare', cost:3, power:2, health:4, ability:'surge', surge:'draw2', look:'siren', text:'<b>Surge</b> — draw 2 cards.' },
+  { id:'mother-of-tides', name:'Mother of Tides', suit:'wave', kind:'beast', rarity:'legendary', cost:8, power:8, health:10, ability:'surge', surge:'freezeAll', look:'leviathan', text:'<b>Surge</b> — freeze all enemy beasts.' },
 ];
+
 
 export const cardById = (id) => CARD_POOL.find((c) => c.id === id);
 
