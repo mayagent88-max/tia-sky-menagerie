@@ -3,7 +3,7 @@
 // chronicle. Pure presentation, no rules.
 
 import { SUITS, RARITIES, cardArt } from './cards.js';
-import { LANES, effectivePower, laneEdict } from './engine.js';
+import { LANES, effectivePower, laneEdict, countersSuit } from './engine.js';
 import { keeperIntent, forecast } from './ai.js';
 import { relicById } from './relics.js';
 import { SUITS as SUIT_MAP } from './cards.js';
@@ -54,10 +54,11 @@ function resonanceChips(state, side) {
   return Object.entries(SUITS).map(([key, suit]) => {
     const n = s.playedThisTurn[key] || 0;
     const done = s.resonatedThisTurn[key];
-    const cls = done ? 'res-done' : n === 1 ? 'res-primed' : '';
-    const label = done ? '✦' : n === 1 ? '×1' : '·';
+    const chained = s.chainedThisTurn?.[key];
+    const cls = chained ? 'res-chain' : done ? 'res-done' : n >= 1 ? 'res-primed' : '';
+    const label = chained ? '⛓✦' : n === 2 ? '⛓×2' : done ? '✦' : n === 1 ? '×1' : '·';
     return `<span class="res-chip ${cls}" style="--suit:${suit.color}"
-      title="${suit.name} Resonance: ${suit.resonance}">${suit.glyph}<b>${label}</b></span>`;
+      title="${suit.name} Resonance: ${suit.resonance}. A 3rd ${suit.name} card chains Grand Resonance!">${suit.glyph}<b>${label}</b></span>`;
   }).join('');
 }
 
@@ -81,7 +82,8 @@ export function renderAll(state, ui) {
     $('sky-panel-title').textContent = `SKY ${ROMAN[sky.n - 1]} — ${sky.name.toUpperCase()}`;
     $('sky-panel-body').innerHTML =
       `<b>${sky.keeper}</b>, ${sky.title}.<br>${sky.trait.text}<br>` +
-      `<span class="sky-objective">Objective: bring her Moonheart (${sky.life}) to zero.</span>`;
+      (state.meta.daily ? `<br><span class="sky-daily">☀ Daily Constellation — ${state.meta.daily.name}: ${state.meta.daily.text}</span>` : '') +
+      `<br><span class="sky-objective">Objective: bring her Moonheart (${sky.life}) to zero.</span>`;
   }
   if (state.meta.deckName) $('player-title').textContent = `${state.meta.deckName} deck`;
 
@@ -123,6 +125,14 @@ function renderLanes(state, ui) {
       const beast = state[side].lanes[i];
       if (beast) {
         const card = cardElement(beast, { inLane: true, power: effectivePower(state, side, i) });
+        const across = state[side === 'player' ? 'enemy' : 'player'].lanes[i];
+        if (across && countersSuit(beast.suit, across.suit)) {
+          card.insertAdjacentHTML('beforeend',
+            `<div class="counter-badge" title="Counter-Wheel: +2 clash damage vs ${SUITS[across.suit].name}">${SUITS[beast.suit].glyph}&gt;${SUITS[across.suit].glyph} +2</div>`);
+        } else if (across && countersSuit(across.suit, beast.suit)) {
+          card.insertAdjacentHTML('beforeend',
+            `<div class="counter-badge predator" title="Countered by ${SUITS[across.suit].name}: takes +2 clash damage">⚠ ${SUITS[across.suit].glyph}&gt;${SUITS[beast.suit].glyph}</div>`);
+        }
         card.dataset.side = side;
         card.dataset.lane = i;
         if (ui.targetBeasts && ui.targetBeasts.some((t) => t.side === side && t.lane === i)) {
@@ -146,11 +156,14 @@ function renderPlayerHand(state, ui) {
     if (card.cost > state.player.energy) el.classList.add('unaffordable');
     if (ui.selected === i) el.classList.add('selected');
     if (ui.justDrew && ui.justDrew.includes(card)) el.classList.add('dealt');
-    // Resonance hint: this card would complete a pair.
+    // Resonance hint: this card would complete a pair — or chain a Grand
+    // Resonance as the 3rd card of its suit this turn.
     const s = state.player;
-    if ((s.playedThisTurn[card.suit] || 0) === 1 && !s.resonatedThisTurn[card.suit]
-        && card.cost <= s.energy) {
+    const played = s.playedThisTurn[card.suit] || 0;
+    if (played === 1 && !s.resonatedThisTurn[card.suit] && card.cost <= s.energy) {
       el.classList.add('resonance-ready');
+    } else if (played === 2 && !s.chainedThisTurn?.[card.suit] && card.cost <= s.energy) {
+      el.classList.add('chain-ready');
     }
     hand.appendChild(el);
   });
@@ -181,7 +194,13 @@ function renderIntent(state) {
         ? `summon <b>${intent.card.name}</b> (${intent.card.power}/${intent.card.health}) → ${LANES[intent.lane].name}`
         : `cast <b>${intent.card.name}</b>`}`
     : `👁 <b>${keeper}’s intent:</b> holding her cards…`;
-  bar.innerHTML = `<span>${intentHtml}</span>` +
+  const ad = state.adaptation?.suit;
+  const adaptHtml = ad
+    ? `<span class="adapt-badge" title="She reads you: her beasts take −1 from ${SUITS[ad].name} beasts, and she favours the counter-suit">👁 Adapted: <b style="color:${SUITS[ad].color}">${SUITS[ad].glyph} ${SUITS[ad].name}</b> warded −1</span>`
+    : `<span class="adapt-badge dim" title="Play 3+ cards of one suit and she will ward against it">👁 She is reading your suits…</span>`;
+  const dailyHtml = state.meta.daily
+    ? `<span class="daily-chip">☀ Daily: ${state.meta.daily.glyph} ${state.meta.daily.name}</span>` : '';
+  bar.innerHTML = `<span>${intentHtml}</span>` + adaptHtml + dailyHtml +
     `<span class="forecast${fc.face ? ' danger' : ''}">Forecast: ${fc.face ? `−${fc.face} Moonheart if lanes stay open` : 'no open-lane damage'}</span>` +
     `<span class="coach">🧭 ${fc.coach}</span>`;
 }

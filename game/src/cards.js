@@ -142,20 +142,39 @@ export function cardArt(card) {
   const pal = PALETTES[card.suit][Math.floor(rnd() * 3)];
   const stars = Array.from({ length: 15 }, () =>
     `<circle cx="${(rnd() * 120).toFixed(1)}" cy="${(rnd() * 66).toFixed(1)}" r="${(0.6 + rnd() * 1.3).toFixed(1)}" fill="#fff" opacity="${(0.3 + rnd() * 0.6).toFixed(2)}"/>`).join('');
+  // Layered sky: a low sun/moon disc, drifting cloud banks, a dark ridge
+  // line and a soft ground shadow so the beast sits in a place, not a void.
+  const discX = 18 + rnd() * 84, discY = 10 + rnd() * 12;
+  const disc = card.suit === 'moon'
+    ? `<circle cx="${discX.toFixed(0)}" cy="${discY.toFixed(0)}" r="10" fill="${pal[2]}" opacity=".85"/><circle cx="${(discX + 5).toFixed(0)}" cy="${(discY - 3).toFixed(0)}" r="8.6" fill="${s.deep}" opacity=".9"/>`
+    : `<circle cx="${discX.toFixed(0)}" cy="${discY.toFixed(0)}" r="9" fill="${pal[2]}" opacity=".8"/><circle cx="${discX.toFixed(0)}" cy="${discY.toFixed(0)}" r="13" fill="none" stroke="${pal[1]}" stroke-width="1.6" opacity=".55"/>`;
+  const clouds = `<g fill="#ffffff" opacity=".16">
+      <ellipse cx="${(14 + rnd() * 20).toFixed(0)}" cy="${(16 + rnd() * 10).toFixed(0)}" rx="17" ry="4.6"/>
+      <ellipse cx="${(78 + rnd() * 28).toFixed(0)}" cy="${(24 + rnd() * 12).toFixed(0)}" rx="20" ry="5.2"/>
+      <ellipse cx="${(38 + rnd() * 40).toFixed(0)}" cy="58" rx="30" ry="6" opacity=".7"/></g>`;
+  const ridge = `<path d="M0 66 L0 54 L16 46 L30 53 L46 43 L62 52 L78 44 L94 53 L108 47 L120 54 L120 66Z" fill="#0b0830" opacity=".55"/>
+    <path d="M0 66 L0 60 Q30 52 60 59 T120 58 L120 66Z" fill="${pal[0]}" opacity=".35"/>`;
+  const sparkles = Array.from({ length: 5 }, () => {
+    const x = (rnd() * 112 + 4).toFixed(0), y = (rnd() * 44 + 4).toFixed(0);
+    return `<path d="M${x} ${y - 4} L${+x + 1.4} ${y} L${x} ${+y + 4} L${x - 1.4} ${y}Z" fill="#fff" opacity=".75"/>`;
+  }).join('');
   const body = card.kind === 'spell' ? spellShape(card, pal, rnd) : beastShape(card, pal);
   const crown = card.rarity === 'legendary'
     ? `<g transform="translate(60 7)"><path d="M-13 8 L-16 -4 L-6 3 L0 -9 L6 3 L16 -4 L13 8 Z" fill="#ffb52e" stroke="#8a5f0e" stroke-width="1.2"/></g>` : '';
   return `<svg viewBox="0 0 120 66" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <defs><linearGradient id="g-${card.id}" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="${s.deep}"/><stop offset="1" stop-color="#0b0830"/>
+      <stop offset="0" stop-color="${s.deep}"/><stop offset=".55" stop-color="${pal[0]}" stop-opacity=".55"/><stop offset="1" stop-color="#0b0830"/>
     </linearGradient>
     <radialGradient id="h-${card.id}" cx=".5" cy=".45" r=".58">
       <stop offset="0" stop-color="${s.color}" stop-opacity=".8"/>
       <stop offset="1" stop-color="${s.color}" stop-opacity="0"/>
     </radialGradient></defs>
     <rect width="120" height="66" fill="url(#g-${card.id})"/>
-    <circle cx="60" cy="34" r="35" fill="url(#h-${card.id})"/>
-    ${backdrop(card, rnd, pal)}${stars}${body}${crown}
+    ${disc}<circle cx="60" cy="34" r="35" fill="url(#h-${card.id})"/>
+    ${backdrop(card, rnd, pal)}${stars}${sparkles}${clouds}${ridge}
+    <ellipse cx="60" cy="61" rx="30" ry="4.4" fill="#000" opacity=".35"/>
+    <text x="112" y="62" text-anchor="middle" font-size="17" fill="${s.color}" opacity=".4">${s.glyph}</text>
+    ${body}${crown}
   </svg>`;
 }
 

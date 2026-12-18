@@ -3,7 +3,7 @@
 // open-lane racing, lane blessings, Resonance setup, and lethal awareness.
 // Each Keeper's temperament (aggression / removal appetite) bends the scores.
 
-import { LANES, effectivePower, spellNeedsTarget, other } from './engine.js';
+import { LANES, effectivePower, spellNeedsTarget, other, countersSuit, counterSuitFor } from './engine.js';
 
 function beastValue(card, laneIdx) {
   let v = card.power * 1.6 + card.health * 1.25;
@@ -23,10 +23,18 @@ function beastValue(card, laneIdx) {
   return v;
 }
 
-// Would playing this card trigger Resonance? (second of its suit this turn)
+// Would playing this card trigger Resonance (2nd of suit) or a Grand
+// Resonance Chain (3rd of suit in one turn)?
 function resonanceBonus(state, side, card) {
   const s = state[side];
-  if ((s.playedThisTurn[card.suit] || 0) !== 1 || s.resonatedThisTurn[card.suit]) return 0;
+  const played = s.playedThisTurn[card.suit] || 0;
+  if (played === 2 && !s.chainedThisTurn?.[card.suit]) {
+    if (card.suit === 'comet') return state[other(side)].life <= 2 ? 30 : 3.6;
+    if (card.suit === 'moon') return s.life <= 12 ? 3.4 : 1.8;
+    if (card.suit === 'star') return 1.1 * s.lanes.filter(Boolean).length + 0.8;
+    return 3.0; // wave chain: draw + energy
+  }
+  if (played !== 1 || s.resonatedThisTurn[card.suit]) return 0;
   if (card.suit === 'comet') return state[other(side)].life <= 2 ? 30 : 3.4; // lethal burn
   if (card.suit === 'moon') return s.life <= 12 ? 3.2 : 1.6;
   if (card.suit === 'star') return 1.1 * s.lanes.filter(Boolean).length + 0.6;
@@ -54,11 +62,17 @@ export function nextPlay(state, side, profile = { aggression: 0.55, removal: 0.6
         if (me.lanes[lane]) continue;
         let score = beastValue(card, lane) - card.cost * 1.1 + res;
         const across = foe.lanes[lane];
+        // Counter-Wheel matchup: hunt the suit you counter, avoid your predator.
+        if (across && countersSuit(card.suit, across.suit)) score += 3.0;
+        if (across && countersSuit(across.suit, card.suit)) score -= 2.2;
+        // Adaptation: the Keeper reaches for the counter-suit to what you spam.
+        if (side === 'enemy' && state.adaptation?.suit
+            && card.suit === counterSuitFor(state.adaptation.suit)) score += 2.4;
         if (!across) {
           score += 1.2 + aggro * 2.6;                       // open lane = face damage
           if (card.ability === 'swift' && foe.life <= card.power) score += 30; // lethal
         } else if (card.ability === 'venom' && across.health > 2) score += 2.6;
-        else if (card.power >= across.health) score += 2.0;  // favourable trade
+        else if (card.power + (countersSuit(card.suit, across.suit) ? 2 : 0) >= across.health) score += 2.0;  // favourable trade (counter-aware)
         else if (across.power >= card.health && card.ability !== 'shield' && card.ability !== 'rebirth') {
           score -= 1.6 * (1.2 - aggro);                     // walks into death
         }
@@ -137,11 +151,25 @@ export function forecast(state) {
     if (!state.player.lanes[lane]) { face += power; threats.push({ lane, foe, power }); }
   }
   threats.sort((a, b) => b.power - a.power);
-  let coach = 'Board is covered — build Resonance pairs.';
+  let coach = 'Board is covered — build Resonance pairs, chain a 3rd for Grand Resonance.';
+  // Counter-Wheel read: a favourable clash already on the board, or a
+  // predator suit waiting across from one of your beasts.
+  for (let lane = 0; lane < 3; lane++) {
+    const mine = state.player.lanes[lane]; const theirs = state.enemy.lanes[lane];
+    if (!mine || !theirs) continue;
+    if (countersSuit(mine.suit, theirs.suit)) {
+      coach = `${mine.name} counters <b>${theirs.name}</b> in the ${LANES[lane].name} (+2 clash) — press it.`;
+      break;
+    }
+    if (countersSuit(theirs.suit, mine.suit)) {
+      coach = `⚠ <b>${theirs.name}</b> counters your ${mine.name} (+2 retaliation) — freeze or trade it away.`;
+      break;
+    }
+  }
   if (threats.length) {
     const t = threats[0];
     coach = `Block or freeze <b>${t.foe.name}</b> in the ${LANES[t.lane].name} (−${t.power} incoming).`;
-  } else if (state.player.hand.some((c) => c.kind === 'spell' && c.cost <= state.player.energy)) {
+  } else if (coach.startsWith('Board is covered') && state.player.hand.some((c) => c.kind === 'spell' && c.cost <= state.player.energy)) {
     coach = 'A spell is live — spend Starlight before End Turn.';
   }
   return { face, coach };

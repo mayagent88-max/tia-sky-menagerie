@@ -4,11 +4,12 @@
 
 import {
   newDuel, startTurn, playBeast, playSpell, resolveCombat, endRound,
-  spellNeedsTarget, spellTargetSide, logLine, keeperName,
+  spellNeedsTarget, spellTargetSide, logLine, keeperName, drawCard, COUNTERS,
 } from './engine.js';
+import { dailySetup } from './daily.js';
 import { keeperNextPlay } from './ai.js';
 import { renderAll, laneCardEl, heroEl, setHint, cardElement } from './render.js';
-import { SUITS, RARITIES, cardById } from './cards.js';
+import { SUITS, RARITIES, cardById, CARD_POOL } from './cards.js';
 import { STARTER_DECKS, deckById } from './decks.js';
 import { SKIES, ROMAN, skyByN, loadProgress, saveProgress, recordResult } from './campaign.js';
 import { startSky, floaterAt, sparksAt, shakeScreen, turnFlash, confetti } from './fx.js';
@@ -27,7 +28,7 @@ let busy = false;
 let resultRecorded = false;
 
 function show(screenId) {
-  for (const id of ['title-screen', 'how-screen', 'table-screen', 'end-screen']) {
+  for (const id of ['title-screen', 'how-screen', 'codex-screen', 'table-screen', 'end-screen']) {
     $(id).classList.toggle('hidden', id !== screenId);
   }
 }
@@ -90,18 +91,23 @@ function renderCampaign() {
   $('btn-start').innerHTML = `⚔&nbsp; Duel ${sky.keeper} — Sky ${ROMAN[sky.n - 1]}`;
   const clearedCount = progress.cleared.length;
   $('btn-endless').classList.toggle('hidden', clearedCount !== 9);
-  $('btn-endless').textContent = `♾ Endless Ascension Lv.${(progress.endless || 0) + 1}`;
+  $('btn-endless').textContent = `♾ Endless Lv.${(progress.endless || 0) + 1}`;
+  const daily = dailySetup();
+  $('btn-daily').innerHTML = `☀ Daily · ${daily.modifier.glyph} ${daily.modifier.name}`;
+  $('daily-line').innerHTML =
+    `☀ <b>Daily Constellation ${daily.dateLabel}:</b> ${daily.sky.keeper} under the ` +
+    `<b>${daily.modifier.name}</b> — ${daily.modifier.text} Same sky for everyone today.`;
   $('progress-line').textContent = clearedCount === 9
     ? `👑 All nine skies conquered · ${(progress.relics || []).length}/18 relics · Endless Ascension Lv.${(progress.endless || 0) + 1} awaits`
     : `Progress: ${clearedCount}/9 skies · ${(progress.relics || []).length}/18 relics drafted · ${progress.wins} wins in ${progress.duels} duels · saved on this device`;
 }
 
 // ---------- event animation ----------
-function resonanceBanner(suitKey, side) {
+function resonanceBanner(suitKey, side, grand = false) {
   const suit = SUITS[suitKey];
   const banner = $('resonance-banner');
-  banner.innerHTML = `<span style="color:${suit.color}">${suit.glyph} ${suit.name.toUpperCase()} RESONANCE ${suit.glyph}</span>` +
-    `<small>${side === 'player' ? 'You' : keeperName(state)}: ${suit.resonance}</small>`;
+  banner.innerHTML = `<span style="color:${suit.color}">${grand ? '⛓ GRAND ' : ''}${suit.glyph} ${suit.name.toUpperCase()} RESONANCE${grand ? ' ×3 ⛓' : ` ${suit.glyph}`}</span>` +
+    `<small>${side === 'player' ? 'You' : keeperName(state)}: ${grand ? 'third ' + suit.name + ' card — the chain unleashes!' : suit.resonance}</small>`;
   banner.classList.remove('hidden');
   banner.style.animation = 'none';
   void banner.offsetWidth;
@@ -120,11 +126,18 @@ async function animateEvents(events) {
     } else if (ev.type === 'spell') {
       sfx.spell();
       await wait(300);
-    } else if (ev.type === 'resonance') {
+    } else if (ev.type === 'resonance' || ev.type === 'chain') {
       sfx.resonance();
-      resonanceBanner(ev.suit, ev.side);
+      resonanceBanner(ev.suit, ev.side, ev.type === 'chain');
       shakeScreen();
-      await wait(650);
+      await wait(ev.type === 'chain' ? 800 : 650);
+    } else if (ev.type === 'adapt') {
+      sfx.freeze();
+      floaterAt(heroEl('enemy'), `👁 Adapted ${SUITS[ev.suit].glyph}`, 'gold');
+      await wait(550);
+    } else if (ev.type === 'counter') {
+      floaterAt(laneCardEl(ev.side, ev.lane), 'Counter +2', 'gold');
+      await wait(360);
     } else if (ev.type === 'rally') {
       sfx.heal();
       for (let lane = 0; lane < 3; lane++) {
@@ -195,7 +208,7 @@ async function animateCombat(attacks) {
 function clearSelection() {
   ui.selected = null; ui.targetLanes = null; ui.targetBeasts = null;
   setHint(state && state.turn === 'player' && !busy
-    ? 'Pick a card, then choose a lane. Two of one suit triggers <b>Resonance</b>. <b>End Turn</b> attacks.'
+    ? 'Pick a card, then a lane. 2 of a suit = <b>Resonance</b>, 3rd = <b>⛓ Grand Chain</b>. Hunt the <b>Counter-Wheel ▲&gt;☾&gt;★&gt;≈&gt;▲</b>. <b>End Turn</b> attacks.'
     : `${keeperName(state)} is plotting…`);
 }
 
@@ -211,10 +224,12 @@ function selectCard(handIdx) {
   sfx.select();
   ui.selected = handIdx;
   ui.targetLanes = null; ui.targetBeasts = null;
-  const pair = (state.player.playedThisTurn[card.suit] || 0) === 1
-    && !state.player.resonatedThisTurn[card.suit];
-  const pairNote = pair
-    ? ` <b>${SUITS[card.suit].glyph} Resonance:</b> ${SUITS[card.suit].resonance}.` : '';
+  const playedSuit = state.player.playedThisTurn[card.suit] || 0;
+  const pair = playedSuit === 1 && !state.player.resonatedThisTurn[card.suit];
+  const chain = playedSuit === 2 && !state.player.chainedThisTurn?.[card.suit];
+  const pairNote = chain
+    ? ` <b>⛓ GRAND RESONANCE:</b> third ${SUITS[card.suit].name} card this turn!`
+    : pair ? ` <b>${SUITS[card.suit].glyph} Resonance:</b> ${SUITS[card.suit].resonance}.` : '';
   if (card.kind === 'beast') {
     ui.targetLanes = [0, 1, 2].filter((i) => !state.player.lanes[i]);
     setHint((ui.targetLanes.length
@@ -315,7 +330,8 @@ function showEnd() {
   const won = state.over === 'player';
   const draw = state.over === 'draw';
   let outcome = { newlyUnlocked: null, firstClear: false };
-  if (!resultRecorded && sky) {
+  const isDaily = !!state.meta.daily;
+  if (!resultRecorded && sky && !isDaily) {
     outcome = recordResult(progress, sky.n, won);
     if (won && state.meta.endless) { progress.endless = (progress.endless || 0) + 1; saveProgress(progress); }
     resultRecorded = true;
@@ -324,7 +340,13 @@ function showEnd() {
   $('end-emblem').textContent = won ? (sky && sky.n === 9 ? '👑' : '☀') : draw ? '☾' : '🌑';
   $('end-title').textContent = won ? 'VICTORY' : draw ? 'STALEMATE' : 'DEFEAT';
   const banner = $('end-banner');
-  if (won && sky) {
+  if (isDaily) {
+    $('end-text').innerHTML = won
+      ? `☀ <b>Daily Constellation conquered!</b> ${sky.keeper} falls under the <b>${state.meta.daily.name}</b>. Come back tomorrow — a new sky, a new Keeper, the same for everyone.`
+      : `☀ <b>${sky.keeper}</b> keeps today's <b>${state.meta.daily.name}</b>. The constellation resets at midnight — or retry the same seeded sky now.`;
+    banner.innerHTML = `☀ Daily ${state.meta.daily.dateLabel ?? ''} · ${state.meta.daily.glyph} ${state.meta.daily.name}: ${state.meta.daily.text}`;
+    banner.className = 'end-banner unlock';
+  } else if (won && sky) {
     $('end-text').innerHTML =
       `<b>Sky ${ROMAN[sky.n - 1]} — ${sky.name}</b> is conquered. ${sky.keeper} bows: ${sky.quote}`;
     banner.innerHTML = outcome.newlyUnlocked
@@ -354,17 +376,24 @@ function showEnd() {
     <div class="end-stat"><div class="v">${s.played}</div><div class="k">CARDS PLAYED</div></div>
     <div class="end-stat"><div class="v">${s.slain}</div><div class="k">BEASTS SLAIN</div></div>
     <div class="end-stat"><div class="v">${s.damageDealt}</div><div class="k">DAMAGE DEALT</div></div>
-    <div class="end-stat"><div class="v">${s.resonance}</div><div class="k">RESONANCES</div></div>`;
-  renderRelicDraft(won, sky);
+    <div class="end-stat"><div class="v">${s.resonance}</div><div class="k">RESONANCES</div></div>
+    <div class="end-stat"><div class="v">${s.chains ?? 0}</div><div class="k">⛓ GRAND CHAINS</div></div>
+    <div class="end-stat"><div class="v">${s.counterHits ?? 0}</div><div class="k">COUNTER HITS</div></div>`;
+  if (isDaily) {
+    const box = $('relic-draft');
+    box.className = 'relic-draft';
+    box.innerHTML = `<h3>☀ DAILY CONSTELLATION — ${state.meta.daily.name.toUpperCase()}</h3>
+      <p class="draft-note">${won ? 'Seeded sky cleared.' : 'Same seed, same Keeper — run it back.'} Campaign relics still bend Daily duels (${(progress.relics || []).length}/18 drafted).</p>`;
+  } else renderRelicDraft(won, sky);
   const nextBtn = $('btn-next');
-  if (won && sky && sky.n < 9 && progress.unlocked > sky.n) {
+  if (!isDaily && won && sky && sky.n < 9 && progress.unlocked > sky.n) {
     nextBtn.textContent = `Sky ${ROMAN[sky.n]}: ${skyByN(sky.n + 1).name} ⏵`;
     nextBtn.classList.remove('hidden');
     nextBtn.onclick = () => { selectedSkyN = sky.n + 1; startDuel(); };
   } else {
     nextBtn.classList.add('hidden');
   }
-  $('btn-again').innerHTML = won ? '↻&nbsp; Replay Sky' : '↻&nbsp; Retry Sky';
+  $('btn-again').innerHTML = isDaily ? '↻&nbsp; Retry Daily' : won ? '↻&nbsp; Replay Sky' : '↻&nbsp; Retry Sky';
   show('end-screen');
   if (won) { sfx.win(); confetti(); } else sfx.lose();
 }
@@ -404,22 +433,35 @@ function renderRelicDraft(won, sky) {
 }
 
 let endlessMode = false;
-function startDuel(seed, endless = false) {
+let dailyMode = false;
+function startDuel(seed, endless = false, daily = false) {
   endlessMode = endless;
-  const sky = skyByN(selectedSkyN);
+  dailyMode = daily;
   const deck = deckById(selectedDeckId);
-  const endlessSky = endless
-    ? { ...skyByN(9), name: `Endless Ascension Lv.${(progress.endless || 0) + 1}`,
-        life: 28 + 5 * (progress.endless || 0) }
-    : sky;
+  let sky = skyByN(selectedSkyN);
+  let meta = { sky, deckName: deck.name, endless };
+  if (endless) {
+    sky = { ...skyByN(9), name: `Endless Ascension Lv.${(progress.endless || 0) + 1}`,
+            life: 28 + 5 * (progress.endless || 0) };
+    meta = { sky, deckName: deck.name, endless };
+  } else if (daily) {
+    const setup = dailySetup();
+    seed = setup.seed;
+    sky = { ...setup.sky, life: setup.sky.life + (setup.modifier.kind === 'tideglass' ? 4 : 0) };
+    meta = { sky, deckName: deck.name, daily: { ...setup.modifier, dateLabel: setup.dateLabel } };
+  }
   state = newDuel(seed, {
     playerSpec: deck.spec,
-    enemySpec: endlessSky.spec,
+    enemySpec: sky.spec,
     playerLife: 24,
-    enemyLife: endlessSky.life,
+    enemyLife: sky.life,
     relics: progress.relics || [],
-    meta: { sky: endlessSky, deckName: deck.name, endless },
+    meta,
   });
+  if (daily && meta.daily.kind === 'tideglass') {
+    drawCard(state, 'player'); drawCard(state, 'enemy');
+    logLine(state, '≈ Tideglass: both duelists draw an extra card.');
+  }
   busy = false;
   resultRecorded = false;
   ui = { selected: null, targetLanes: null, targetBeasts: null, justDrew: [] };
@@ -438,16 +480,39 @@ function backToTitle() {
   show('title-screen');
 }
 
+// ---------- codex: all 64 cards grouped by suit ----------
+function renderCodex() {
+  const body = $('codex-body');
+  body.innerHTML = Object.entries(SUITS).map(([key, suit]) => {
+    const cards = CARD_POOL.filter((c) => c.suit === key)
+      .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+    const rows = cards.map((c) => `
+      <div class="codex-row">
+        <span class="codex-cost">${c.cost}✦</span>
+        <span class="codex-name">${c.name}</span>
+        <span class="codex-stats">${c.kind === 'beast' ? `⚔${c.power} ♥${c.health}` : 'spell'}</span>
+        <span class="codex-rarity" style="color:${RARITIES[c.rarity].color}">${RARITIES[c.rarity].gem} ${RARITIES[c.rarity].name}</span>
+        <span class="codex-text">${c.text}</span>
+      </div>`).join('');
+    return `<div class="codex-suit">
+      <h3 style="color:${suit.color}">${suit.glyph} ${suit.name} — counters ${SUITS[COUNTERS[key]].glyph} ${SUITS[COUNTERS[key]].name} · Resonance: ${suit.resonance} (${cards.length} cards)</h3>
+      ${rows}</div>`;
+  }).join('');
+}
+
 // ---------- wiring ----------
 function wire() {
   $('btn-start').addEventListener('click', () => { sfx.summon(); startDuel(); });
   $('btn-endless').addEventListener('click', () => { sfx.summon(); startDuel(undefined, true); });
+  $('btn-daily').addEventListener('click', () => { sfx.summon(); startDuel(undefined, false, true); });
+  $('btn-codex').addEventListener('click', () => { sfx.select(); renderCodex(); show('codex-screen'); });
+  $('btn-codex-back').addEventListener('click', () => show('title-screen'));
   $('btn-how').addEventListener('click', () => show('how-screen'));
   $('btn-how-back').addEventListener('click', () => show('title-screen'));
-  $('btn-again').addEventListener('click', () => startDuel());
+  $('btn-again').addEventListener('click', () => startDuel(undefined, endlessMode, dailyMode));
   $('btn-end').addEventListener('click', endPlayerTurn);
   $('btn-end-title').addEventListener('click', backToTitle);
-  $('btn-restart').addEventListener('click', () => startDuel());
+  $('btn-restart').addEventListener('click', () => startDuel(undefined, endlessMode, dailyMode));
   $('btn-quit').addEventListener('click', backToTitle);
   $('btn-sound').addEventListener('click', (e) => {
     setMuted(!isMuted());
@@ -483,7 +548,8 @@ function wire() {
     tip.innerHTML = `<b>${card.name}</b> · ${suit.glyph} ${suit.name} ${card.kind} · ` +
       `<span style="color:${RARITIES[card.rarity].color}">${RARITIES[card.rarity].gem} ${RARITIES[card.rarity].name}</span><br>` +
       `Cost ${card.cost} ✦${card.kind === 'beast' ? ` · ⚔ ${card.power} · ♥ ${card.health}` : ''}<br>${card.text}` +
-      `<br><span class="tip-res">${suit.glyph} Resonance pair: ${suit.resonance}.</span>`;
+      `<br><span class="tip-res">${suit.glyph} Resonance pair: ${suit.resonance}; 3rd chains Grand Resonance.</span>` +
+      `<br><span class="tip-res">Counter-Wheel: ${suit.glyph} counters ${SUITS[COUNTERS[card.suit]].glyph} ${SUITS[COUNTERS[card.suit]].name} (+2 clash).</span>`;
     tip.classList.remove('hidden');
     tip.style.left = `${Math.min(innerWidth - 270, e.clientX + 18)}px`;
     tip.style.top = `${Math.max(10, e.clientY - 110)}px`;
@@ -553,12 +619,15 @@ function stageScene(name) {
       ready: side === 'player', frozen: false, justPlayed: false, ...mods,
     };
   };
-  put('enemy', 0, 'reef-serpent', { health: 3 });
+  // Counter-Wheel on show: Ember Fox ▲ counters Night Owl ☾ (+2 badge),
+  // Mirror Siren ≈ is Solar Drake ▲'s predator, Umbral Stag ☾ counters
+  // Halo Lion ★. The Keeper has adapted to Comet (ward badge in intent bar).
+  put('enemy', 0, 'night-owl', { health: 3 });
   put('enemy', 1, 'mirror-siren');
-  put('enemy', 2, 'riptide-shark', { health: 2 });
+  put('enemy', 2, 'halo-lion', { shieldUp: true });
   put('player', 0, 'ember-fox');
   put('player', 1, 'solar-drake');
-  put('player', 2, 'meteor-boar', { health: 3 });
+  put('player', 2, 'umbral-stag', { health: 4 });
   state.round = 6;
   state.enemy.life = 13;
   state.player.life = 17;
@@ -569,21 +638,24 @@ function stageScene(name) {
   state.enemy.hand = state.enemy.hand.slice(0, 4);
   state.player.playedThisTurn = { comet: 2, wave: 1 };
   state.player.resonatedThisTurn = { comet: true };
+  state.player.chainedThisTurn = {};
   state.enemy.playedThisTurn = { wave: 1 };
+  state.enemy.chainedThisTurn = {};
+  state.adaptation = { counts: { comet: 4, wave: 2, moon: 1 }, suit: 'comet' };
+  state.stats = { played: 11, slain: 3, damageDealt: 14, resonance: 2, spells: 2, biggestHit: 7, chains: 1, counterHits: 2 };
   state.log = [
     `Sky ${sky.n} — <b>${sky.name}</b>. ${sky.keeper} awaits. <b>Your move.</b>`,
-    `Trait: <b>${sky.trait.text}</b>`,
-    'You summon <b>Ember Fox</b> to the DAWN.',
-    `${sky.keeper} summons <b>Reef Serpent</b> to the DAWN.`,
-    '<b>Meteor Boar</b>’s thorns bite back for 2.',
+    'Counter-Wheel: <b>▲&gt;☾&gt;★&gt;≈&gt;▲</b> — countering beasts deal <b>+2 clash damage</b>.',
+    `👁 <b>${sky.keeper} reads you!</b> Adapted to ▲ <b>Comet</b> — her beasts take <b>−1</b> from Comet beasts, and she reaches for ≈ Wave.`,
+    '▲ <b>Counter!</b> <b>Ember Fox</b> deals <b>+2</b> clash damage to <b>Night Owl</b> (▲&gt;☾).',
     'You summon <b>Solar Drake</b> ✦ to the ZENITH.',
     '▲ <b>Comet Resonance!</b> Your second Comet card — deal 2 damage to the enemy Moonheart.',
-    `<b>Solar Drake</b> strikes ${sky.keeper} for <b>7</b>!`,
+    '⛓ One more ▲ Comet card chains <b>GRAND RESONANCE ×3</b>!',
     'Round 6 — your move.',
   ];
   ui = { selected: null, targetLanes: null, targetBeasts: null, justDrew: [] };
   show('table-screen');
-  setHint('▲ <b>Comet Resonance</b> triggered! Play a Wave card to draw + refund. <b>End Turn</b> attacks.');
+  setHint('⛓ <b>Chain ready:</b> a 3rd ▲ Comet card unleashes <b>GRAND RESONANCE</b> — but 👁 she wards Comet −1. Pivot or press? <b>End Turn</b> attacks.');
   render();
   $('resonance-banner').classList.add('hidden'); // cover stays unobstructed
   if (name === 'win' || name === 'loss') {
@@ -598,8 +670,8 @@ function stageScene(name) {
     state.over = name === 'win' ? 'player' : 'enemy';
     state.round = name === 'win' ? 8 : 11;
     state.stats = name === 'win'
-      ? { played: 17, slain: 7, damageDealt: 26, resonance: 3, spells: 4, biggestHit: 7 }
-      : { played: 19, slain: 4, damageDealt: 14, resonance: 1, spells: 5, biggestHit: 5 };
+      ? { played: 17, slain: 7, damageDealt: 26, resonance: 3, spells: 4, biggestHit: 7, chains: 2, counterHits: 4 }
+      : { played: 19, slain: 4, damageDealt: 14, resonance: 1, spells: 5, biggestHit: 5, chains: 0, counterHits: 1 };
     if (name === 'win') { state.enemy.life = 0; state.player.life = 9; }
     else { state.player.life = 0; state.enemy.life = 13; }
     // Show the unlock banner exactly as a real first clear would.

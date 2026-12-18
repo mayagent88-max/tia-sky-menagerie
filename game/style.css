@@ -425,3 +425,98 @@ body.shake-screen{animation:screenShake .4s ease}
 .title-features{position:relative;z-index:6;margin-top:2px}
 #title-fan{height:124px}
 .title-features{margin-top:8px}
+
+/* ---------- v4: counter-wheel, adaptation, chains, daily, codex ---------- */
+/* Fix cover hint clipping: give the board column breathing room at 800px. */
+#table-screen{padding:4px 14px 10px}
+.slot{height:118px}
+.slot .card{transform:scale(.78)}
+#lanes{padding:2px 0 0}
+.hand-player{margin-top:-12px;padding-top:4px}
+.hand-player .card{transform:scale(.90)}
+.hand-player .card:hover{transform:translateY(-18px) scale(1.02)}
+.hand-player .card.selected{transform:translateY(-15px) scale(1.02)}
+#hint{padding:2px 0 4px;min-height:22px}
+#intent-bar{margin-top:4px;padding:3px 14px;font-size:12.8px;gap:12px}
+.hero{padding:4px 14px 4px 8px}
+.hero-portrait{width:44px;height:44px}
+/* richer Keeper / duelist portraits: crown, halo, robe folds, gem */
+.hero-portrait.keeper{background:
+  radial-gradient(circle at 50% 30%,#f3e9ff 0 15%,transparent 16%),
+  radial-gradient(circle at 50% 92%,#7a4fd0 0 34%,#3d1e7a 35% 52%,transparent 53%),
+  radial-gradient(circle at 50% 58%,#ffd54a 0 5%,transparent 6%),
+  linear-gradient(180deg,#3a2478,#120a38)}
+.hero-portrait.duelist{background:
+  radial-gradient(circle at 50% 30%,#ffe9c4 0 15%,transparent 16%),
+  radial-gradient(circle at 50% 92%,#d97a2e 0 34%,#7a3a10 35% 52%,transparent 53%),
+  radial-gradient(circle at 50% 58%,#2fd4c4 0 5%,transparent 6%),
+  linear-gradient(180deg,#4a3410,#1c1206)}
+.hero-portrait.keeper::before{content:'♛';position:absolute;top:-4px;left:50%;
+  transform:translateX(-50%);font-size:19px;color:#ffd54a;z-index:2;
+  text-shadow:0 1px 4px rgba(0,0,0,.8)}
+.hero-portrait.duelist::before{content:'✦';position:absolute;top:-3px;left:50%;
+  transform:translateX(-50%);font-size:15px;color:#ffe9a8;z-index:2;
+  text-shadow:0 1px 4px rgba(0,0,0,.8)}
+/* rare foil sheen (legendary already animated) */
+.card.rarity-rare::after{content:'';position:absolute;inset:0;border-radius:11px;pointer-events:none;
+  background:linear-gradient(115deg,transparent 35%,rgba(190,225,255,.4) 50%,transparent 65%);
+  background-size:250% 100%;animation:foil 4.2s ease-in-out infinite}
+/* counter-wheel badges on lane beasts */
+.counter-badge{position:absolute;bottom:44px;left:50%;transform:translateX(-50%);z-index:4;
+  font-size:11.5px;font-weight:bold;white-space:nowrap;color:#1d2b12;
+  background:linear-gradient(180deg,#c8ffb0,#7be495);border:1.5px solid #2e7d46;
+  border-radius:999px;padding:0 8px;line-height:1.55;box-shadow:0 3px 8px rgba(0,0,0,.5)}
+.counter-badge.predator{color:#3a0d1c;background:linear-gradient(180deg,#ffc4d4,#ff7aa8);
+  border-color:#a11c4a}
+/* chain-ready hand glow + resonance chip states */
+.hand-player .card.chain-ready{box-shadow:0 10px 24px rgba(0,0,0,.6),0 0 0 3px #fff,
+  0 0 34px rgba(255,181,46,1);animation:chainGlow .8s ease-in-out infinite}
+@keyframes chainGlow{50%{box-shadow:0 10px 24px rgba(0,0,0,.6),0 0 0 3px var(--gold),
+  0 0 48px rgba(255,213,74,1)}}
+.res-chip.res-chain{opacity:1;border-color:#ffb52e;background:rgba(255,181,46,.3);
+  box-shadow:0 0 12px rgba(255,181,46,.9)}
+.res-chip.res-chain b{color:#fff}
+/* intent bar: adaptation + daily */
+.adapt-badge{border:1.5px solid rgba(255,122,168,.75);border-radius:999px;padding:0 11px;
+  background:rgba(255,92,138,.14);font-weight:bold;white-space:nowrap}
+.adapt-badge.dim{border-color:rgba(185,179,214,.4);background:rgba(0,0,0,.25);
+  color:var(--dim);font-weight:normal}
+.daily-chip{border:1.5px solid rgba(242,193,78,.7);border-radius:999px;padding:0 11px;
+  background:rgba(242,193,78,.13);color:var(--gold-2);font-weight:bold;white-space:nowrap}
+.sky-daily{color:var(--gold-2)}
+/* guide panel extras */
+#resonance-guide .guide-wheel{color:var(--gold-2);margin-bottom:5px;text-align:center}
+#resonance-guide .guide-chain{color:#ffb52e;font-weight:bold;font-size:11.5px}
+#resonance-guide .guide-adapt{margin-top:5px;color:#ffb9cf}
+/* title: compact buttons row (Start / Daily / Endless / Codex / How) */
+.title-buttons{flex-wrap:wrap;gap:9px;margin:12px 0 6px}
+.title-buttons .btn-gold{font-size:16px;padding:10px 20px}
+.title-buttons .btn-ghost{font-size:14px;padding:9px 15px}
+.title-buttons .btn-daily{border-color:rgba(242,193,78,.85);color:var(--gold-2);
+  background:rgba(242,193,78,.12);font-weight:bold}
+#daily-line{text-align:center;font-size:12.8px;line-height:1.45;color:#d9d2f2;margin:2px 6px 4px}
+#daily-line b{color:var(--gold-2)}
+.title-legend .wheel-line{width:100%;text-align:center;letter-spacing:.08em;color:var(--gold-2)}
+.title-features span{font-size:12px;padding:2px 10px}
+/* codex */
+.codex-panel{max-width:1020px;width:96vw;max-height:94vh;display:flex;flex-direction:column;
+  padding:20px 30px 18px;text-align:center}
+.codex-panel h2{font-size:28px;color:var(--gold-2);margin-bottom:4px}
+.codex-sub{font-size:13.5px;color:var(--dim);margin-bottom:12px}
+#codex-body{overflow-y:auto;text-align:left;padding-right:8px;margin-bottom:14px;min-height:0}
+.codex-suit{margin-bottom:16px}
+.codex-suit h3{font-size:17px;letter-spacing:.06em;margin-bottom:7px;
+  border-bottom:1px solid rgba(242,193,78,.3);padding-bottom:4px}
+.codex-row{display:flex;gap:12px;align-items:baseline;font-size:13.5px;line-height:1.5;
+  padding:3px 8px;border-radius:8px}
+.codex-row:nth-child(even){background:rgba(255,255,255,.04)}
+.codex-cost{color:var(--gold-2);font-weight:bold;width:36px;flex:none}
+.codex-name{font-weight:bold;color:#fff;width:168px;flex:none}
+.codex-stats{width:74px;flex:none;color:#ffb9cf}
+.codex-rarity{width:104px;flex:none;font-size:12px}
+.codex-text{color:#d9d2f2}
+.end-stat{min-width:96px;padding:6px 12px}
+/* how-to fits 800px with the v4 rules added */
+.how-panel{max-height:94vh;overflow-y:auto;padding:20px 38px 16px}
+.how-panel h2{font-size:27px;margin-bottom:9px}
+.how-panel ol{font-size:14.3px;line-height:1.46;margin-bottom:13px}

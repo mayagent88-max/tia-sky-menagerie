@@ -11,6 +11,12 @@ export const LANES = [
   { id: 'dusk',   name: 'DUSK',   suit: 'moon',  glyph: '☾', blessing: '☾ Moon beasts drain as they strike' },
 ];
 
+// Suit Counter-Wheel: Comet > Moon > Star > Wave > Comet. A beast deals
+// +2 clash damage against a beast of the suit it counters.
+export const COUNTERS = { comet: 'moon', moon: 'star', star: 'wave', wave: 'comet' };
+export const countersSuit = (a, b) => COUNTERS[a] === b;
+export const counterSuitFor = (suit) => Object.keys(COUNTERS).find((k) => COUNTERS[k] === suit);
+
 let uid = 1;
 export function mulberry(seed) {
   let a = seed >>> 0;
@@ -27,7 +33,7 @@ function makeSide(rng, spec, life) {
     life, maxEnergy: 3, energy: 3,
     deck: buildDeckFromSpec(spec, rng), hand: [],
     lanes: [null, null, null], fatigue: 0,
-    playedThisTurn: {}, resonatedThisTurn: {},
+    playedThisTurn: {}, resonatedThisTurn: {}, chainedThisTurn: {},
   };
 }
 
@@ -40,9 +46,11 @@ export function newDuel(seed = (Math.random() * 1e9) | 0, opts = {}) {
     seed, rng, round: 1, turn: 'player', over: null,
     meta: opts.meta ?? {}, relics, edicts: rollEdicts(rng),
     firstBeastPlayed: false,
+    // Keeper Adaptation: she reads the suits you lean on (see trackAdaptation).
+    adaptation: { counts: {}, suit: null },
     player: makeSide(rng, opts.playerSpec, (opts.playerLife ?? 24) + (relics.includes('heart-of-dawn') ? 4 : 0)),
     enemy: makeSide(rng, opts.enemySpec, opts.enemyLife ?? 24),
-    stats: { played: 0, slain: 0, damageDealt: 0, resonance: 0, spells: 0, biggestHit: 0 },
+    stats: { played: 0, slain: 0, damageDealt: 0, resonance: 0, spells: 0, biggestHit: 0, chains: 0, counterHits: 0 },
     log: [],
   };
   for (let i = 0; i < 5; i++) { drawCard(state, 'player'); drawCard(state, 'enemy'); }
@@ -52,6 +60,8 @@ export function newDuel(seed = (Math.random() * 1e9) | 0, opts = {}) {
     ? `Sky ${sky.n} — <b>${sky.name}</b>. ${sky.keeper} awaits. <b>Your move.</b>`
     : 'The duel begins. <b>Your move.</b>');
   if (sky) logLine(state, `Trait: <b>${sky.trait.text}</b>`);
+  if (state.meta.daily) logLine(state, `☀ <b>Daily Constellation — ${state.meta.daily.name}:</b> ${state.meta.daily.text} Same sky for every challenger today.`);
+  logLine(state, 'Counter-Wheel: <b>▲&gt;☾&gt;★&gt;≈&gt;▲</b> — countering beasts deal <b>+2 clash damage</b>. Beware: the Keeper adapts to the suit you spam.');
   logLine(state, `Lane Edicts: ${state.edicts.map((id,i)=>`${LANES[i].name} <b>${edictById(id).name}</b> (${edictById(id).text})`).join(' · ')} — they shift every 3 rounds.`);
   return state;
 }
@@ -85,11 +95,17 @@ export function startTurn(state, side) {
   const s = state[side];
   state.turn = side;
   const trait = state.meta.sky?.trait;
-  const cap = (side === 'enemy' && trait?.kind === 'energy') || hasRelic(state, side, 'ninth-star') ? 9 : 8;
-  s.maxEnergy = Math.min(cap, 2 + state.round);
+  const daily = state.meta.daily;
+  const cap = (side === 'enemy' && trait?.kind === 'energy') || hasRelic(state, side, 'ninth-star') || daily?.kind === 'starfall' ? 9 : 8;
+  s.maxEnergy = Math.min(cap, 2 + state.round + (daily?.kind === 'starfall' ? 1 : 0));
+  if (daily?.kind === 'moonveil' && s.life > 0 && state.round > 1) {
+    s.life = Math.min(34, s.life + 1);
+    logLine(state, `☾ Moonveil mends ${side === 'player' ? 'you' : keeperName(state)} for 1.`);
+  }
   s.energy = s.maxEnergy;
   s.playedThisTurn = {};
   s.resonatedThisTurn = {};
+  s.chainedThisTurn = {};
   for (const beast of s.lanes) {
     if (!beast) continue;
     beast.ready = !beast.frozen;
@@ -126,6 +142,7 @@ export function effectivePower(state, side, laneIdx) {
   if (beast.ability === 'swift' && hasRelic(state, side, 'comet-spurs')) p += 1;
   const trait = state.meta.sky?.trait;
   if (side === 'enemy' && trait?.kind === 'empower' && beast.suit === trait.suit) p += 1;
+  if (state.meta.daily?.kind === 'ember' && beast.suit === 'comet') p += 1; // Daily: Ember Sky
   return p;
 }
 
@@ -134,17 +151,67 @@ export const canAfford = (state, side, card) => state[side].energy >= card.cost;
 // ---- Resonance -----------------------------------------------------------
 // Playing a second card of the same suit in one turn triggers that suit's
 // Resonance once per turn: Comet burns, Moon mends, Star rallies, Wave flows.
+// Keeper Adaptation — "she reads you": once you have played 3+ cards of one
+// suit this duel, she wards against it (her beasts take -1 from that suit's
+// beasts, min 1) and her AI favours the counter-suit. Leaning harder on a
+// different suit (strictly more plays) makes her re-adapt.
+function trackAdaptation(state, side, card) {
+  if (side !== 'player') return [];
+  const ad = state.adaptation;
+  ad.counts[card.suit] = (ad.counts[card.suit] || 0) + 1;
+  const n = ad.counts[card.suit];
+  if (n < 3 || ad.suit === card.suit) return [];
+  if (ad.suit && n <= (ad.counts[ad.suit] || 0)) return [];
+  ad.suit = card.suit;
+  const suit = SUITS[card.suit];
+  const counter = SUITS[counterSuitFor(card.suit)];
+  logLine(state, `👁 <b>${keeperName(state)} reads you!</b> Adapted to ${suit.glyph} <b>${suit.name}</b> — her beasts take <b>−1</b> from ${suit.name} beasts, and she reaches for ${counter.glyph} ${counter.name}.`);
+  return [{ type: 'adapt', suit: card.suit }];
+}
+
 function trackResonance(state, side, card) {
   const s = state[side];
   const foe = other(side);
   s.playedThisTurn[card.suit] = (s.playedThisTurn[card.suit] || 0) + 1;
-  if (s.playedThisTurn[card.suit] < 2 || s.resonatedThisTurn[card.suit]) return [];
+  const adaptEvents = trackAdaptation(state, side, card);
+  // Resonance Chain: a 3rd card of the same suit in one turn unleashes a
+  // Grand Resonance — a stronger second wave of the suit's effect.
+  if (s.playedThisTurn[card.suit] === 3 && !s.chainedThisTurn[card.suit]) {
+    s.chainedThisTurn[card.suit] = true;
+    if (side === 'player') state.stats.chains += 1;
+    const suit = SUITS[card.suit];
+    const who = side === 'player' ? 'Your' : `${keeperName(state)}’s`;
+    logLine(state, `⛓ <b>GRAND RESONANCE — ${suit.name} Chain ×3!</b> ${who} third ${suit.name} card this turn.`);
+    const events = [...adaptEvents, { type: 'chain', side, suit: card.suit }];
+    if (card.suit === 'comet') {
+      state[foe].life -= 2;
+      if (side === 'player') state.stats.damageDealt += 2;
+      events.push({ type: 'face', side: foe, amount: 2, source: card });
+    } else if (card.suit === 'moon') {
+      s.life = Math.min(34, s.life + 3);
+      events.push({ type: 'heal', side, amount: 3 });
+    } else if (card.suit === 'star') {
+      for (const beast of s.lanes) {
+        if (!beast) continue;
+        beast.buffPower = (beast.buffPower || 0) + 1;
+        beast.health += 1; beast.maxHealth += 1;
+      }
+      events.push({ type: 'rally', side });
+    } else if (card.suit === 'wave') {
+      drawCard(state, side);
+      s.energy += 1;
+      events.push({ type: 'draw', side });
+    }
+    checkOver(state);
+    return events;
+  }
+  if (s.playedThisTurn[card.suit] < 2 || s.resonatedThisTurn[card.suit]) return adaptEvents;
   s.resonatedThisTurn[card.suit] = true;
   if (side === 'player') state.stats.resonance += 1;
   const suit = SUITS[card.suit];
   const who = side === 'player' ? 'Your' : `${keeperName(state)}’s`;
   logLine(state, `${suit.glyph} <b>${suit.name} Resonance!</b> ${who} second ${suit.name} card — ${suit.resonance}.`);
-  const events = [{ type: 'resonance', side, suit: card.suit }];
+  const events = [...adaptEvents, { type: 'resonance', side, suit: card.suit }];
   if (card.suit === 'comet') {
     const dmg = hasRelic(state, side, 'ember-heart') ? 3 : 2;
     state[foe].life -= dmg;
@@ -424,11 +491,30 @@ export function resolveCombat(state, side) {
     const defender = state[foe].lanes[lane];
     const attack = { type: 'attack', side, lane, power, beast, events: [] };
     if (defender) {
-      attack.events.push(...damageBeast(state, foe, lane, power, beast));
+      // Counter-Wheel: +2 clash damage into the suit you counter; the
+      // Keeper's adaptation ward shaves 1 off her beasts (min 1).
+      let clash = power;
+      if (countersSuit(beast.suit, defender.suit)) {
+        clash += 2;
+        if (side === 'player') state.stats.counterHits += 1;
+        attack.events.push({ type: 'counter', side: foe, lane, amount: 2 });
+        logLine(state, `${SUITS[beast.suit].glyph} <b>Counter!</b> <b>${beast.name}</b> deals <b>+2</b> clash damage to <b>${defender.name}</b> (${SUITS[beast.suit].glyph}&gt;${SUITS[defender.suit].glyph}).`);
+      }
+      if (foe === 'enemy' && state.adaptation.suit === beast.suit) {
+        clash = Math.max(1, clash - 1);
+        logLine(state, `👁 ${keeperName(state)}’s ward blunts <b>${beast.name}</b> (−1).`);
+      }
+      attack.events.push(...damageBeast(state, foe, lane, clash, beast));
       const stillThere = state[foe].lanes[lane];
       const attackerAlive = state[side].lanes[lane] === beast;
       if (stillThere && attackerAlive) {
-        const back = effectivePower(state, foe, lane);
+        let back = effectivePower(state, foe, lane);
+        if (countersSuit(stillThere.suit, beast.suit)) {
+          back += 2;
+          attack.events.push({ type: 'counter', side, lane, amount: 2 });
+          logLine(state, `${SUITS[stillThere.suit].glyph} <b>Counter!</b> <b>${stillThere.name}</b> retaliates for <b>+2</b> (${SUITS[stillThere.suit].glyph}&gt;${SUITS[beast.suit].glyph}).`);
+        }
+        if (side === 'enemy' && state.adaptation.suit === stillThere.suit) back = Math.max(1, back - 1);
         attack.events.push(...damageBeast(state, side, lane, back, stillThere));
       }
       logLine(state, `<b>${beast.name}</b> clashes with <b>${defender.name}</b> in the ${LANES[lane].name}.`);

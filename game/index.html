@@ -22,19 +22,21 @@
       <h1 class="game-title">SKY<br>MENAGERIE</h1>
       <p class="game-subtitle">— Duel of the Nine Skies —</p>
       <p class="title-blurb">Climb nine skies, each ruled by its own Keeper.
-        Draft <b>relics</b>, bend shifting <b>Lane Edicts</b>, read her
-        telegraphed <b>intent</b>, trigger suit <b>Resonance</b> — then face
-        the <b>Endless Ascension</b>.</p>
+        Hunt the <b>Counter-Wheel</b>, chain <b>Grand Resonance</b>, draft
+        <b>relics</b> — but she <b>reads your suits and adapts</b>.</p>
       <div id="title-fan" aria-hidden="true"></div>
       <div class="title-features">
-        <span>64 cards</span><span>18 relics</span><span>9 Lane Edicts</span>
-        <span>9 Keepers</span><span>intent forecast</span><span>Endless Ascension</span>
+        <span>counter-wheel ▲&gt;☾&gt;★&gt;≈&gt;▲</span><span>adaptive Keeper 👁</span>
+        <span>Grand Resonance chains ⛓</span><span>Daily Constellation ☀</span>
+        <span>64-card Codex</span><span>18 relics</span><span>9 Keepers</span>
+        <span>Endless Ascension</span>
       </div>
       <div class="title-legend">
         <span><b class="c-comet">▲ Comet</b> strikes first</span>
         <span><b class="c-moon">☾ Moon</b> drains life</span>
         <span><b class="c-star">★ Star</b> shields &amp; heals</span>
         <span><b class="c-wave">≈ Wave</b> venom &amp; tricks</span>
+        <span class="wheel-line">COUNTER-WHEEL <b class="c-comet">▲</b>&gt;<b class="c-moon">☾</b>&gt;<b class="c-star">★</b>&gt;<b class="c-wave">≈</b>&gt;<b class="c-comet">▲</b> · +2 clash damage</span>
       </div>
     </div>
 
@@ -46,9 +48,12 @@
       <div id="deck-picker"></div>
       <div class="title-buttons">
         <button id="btn-start" class="btn btn-gold">⚔&nbsp; Begin the Duel</button>
-        <button id="btn-endless" class="btn btn-ghost hidden">♾ Endless Ascension</button>
+        <button id="btn-daily" class="btn btn-ghost btn-daily">☀ Daily Constellation</button>
+        <button id="btn-endless" class="btn btn-ghost hidden">♾ Endless</button>
+        <button id="btn-codex" class="btn btn-ghost">📖 Codex</button>
         <button id="btn-how" class="btn btn-ghost">How to Play</button>
       </div>
+      <div id="daily-line"></div>
       <div id="progress-line"></div>
     </div>
   </div>
@@ -72,6 +77,20 @@
           <b class="c-star">★ Star</b> rallies your beasts +1/+1,
           <b class="c-wave">≈ Wave</b> draws and refunds Starlight.
           Glowing cards complete a pair.</li>
+      <li><b>Counter-Wheel:</b> <b class="c-comet">▲ Comet</b> counters
+          <b class="c-moon">☾ Moon</b>, Moon counters <b class="c-star">★ Star</b>,
+          Star counters <b class="c-wave">≈ Wave</b>, Wave counters Comet.
+          A countering beast deals <b>+2 clash damage</b> — attacking and
+          retaliating. Badges on lane beasts mark favourable and predator matchups.</li>
+      <li><b>Grand Resonance Chain ⛓:</b> a <b>3rd card of one suit</b> in the
+          same turn unleashes a stronger second wave — ▲ burn 2 more, ☾ mend 3,
+          ★ rally +1/+1 again, ≈ draw and regain 1 Starlight.</li>
+      <li><b>She reads you 👁:</b> play 3+ cards of one suit in a duel and the
+          Keeper <b>adapts</b> — her beasts take −1 from that suit and she favours
+          its counter-suit. Mix your suits, or bait her ward then pivot.</li>
+      <li><b>Daily Constellation ☀:</b> one seeded duel per day — same Keeper,
+          deck order and sky-modifier for every challenger. The
+          <b>Codex 📖</b> lists all 64 cards by suit.</li>
       <li>Every lane blesses one suit — <b class="c-comet">Dawn ▲</b> empowers Comet,
           <b class="c-star">Zenith ★</b> mends Star, <b class="c-moon">Dusk ☾</b> feeds Moon.</li>
       <li>Abilities: <b>Swift</b> attacks at once · <b>Shield</b> ignores first hit ·
@@ -90,6 +109,16 @@
           <kbd>Esc</kbd> cancels.</li>
     </ol>
     <button id="btn-how-back" class="btn btn-gold">Back</button>
+  </div>
+</section>
+
+<!-- ======================= CODEX ======================= -->
+<section id="codex-screen" class="screen hidden">
+  <div class="panel codex-panel">
+    <h2>📖 The Menagerie Codex — all 64 cards</h2>
+    <p class="codex-sub">Counter-Wheel <b class="c-comet">▲ Comet</b>&gt;<b class="c-moon">☾ Moon</b>&gt;<b class="c-star">★ Star</b>&gt;<b class="c-wave">≈ Wave</b>&gt;<b class="c-comet">▲</b> · +2 clash damage · ⛓ 3rd of a suit = Grand Resonance</p>
+    <div id="codex-body"></div>
+    <button id="btn-codex-back" class="btn btn-gold">Back to the Nine Skies</button>
   </div>
 </section>
 
@@ -114,11 +143,14 @@
       <h3 class="chronicle-head">DUEL CHRONICLE</h3>
       <ul id="log"></ul>
       <div id="resonance-guide">
-        <h4>RESONANCE — 2 of a suit in one turn</h4>
-        <div><b class="c-comet">▲ Comet</b> burn enemy for 2</div>
-        <div><b class="c-moon">☾ Moon</b> mend yourself for 3</div>
-        <div><b class="c-star">★ Star</b> your beasts +1/+1</div>
-        <div><b class="c-wave">≈ Wave</b> draw + refund 1 ✦</div>
+        <h4>COUNTER-WHEEL ▲&gt;☾&gt;★&gt;≈&gt;▲</h4>
+        <div class="guide-wheel">countering beast: <b>+2 clash damage</b></div>
+        <h4>RESONANCE — 2 of a suit · ⛓ 3rd = GRAND</h4>
+        <div><b class="c-comet">▲ Comet</b> burn 2 <span class="guide-chain">⛓ +2 more</span></div>
+        <div><b class="c-moon">☾ Moon</b> mend 3 <span class="guide-chain">⛓ mend 3</span></div>
+        <div><b class="c-star">★ Star</b> beasts +1/+1 <span class="guide-chain">⛓ again</span></div>
+        <div><b class="c-wave">≈ Wave</b> draw + 1 ✦ <span class="guide-chain">⛓ draw + 1 ✦</span></div>
+        <div class="guide-adapt">👁 Spam one suit (3+) and she <b>adapts</b>: −1 ward vs it</div>
       </div>
     </aside>
 
