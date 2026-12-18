@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sky Menagerie — Duel of the Nine Skies</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div id="vignette"></div>
+
+<!-- ======================= TITLE ======================= -->
+<section id="title-screen" class="screen">
+  <div class="title-stars" aria-hidden="true"></div>
+  <div class="title-card">
+    <div class="title-suits" aria-hidden="true">
+      <span class="suit-chip comet">▲</span><span class="suit-chip moon">☾</span>
+      <span class="suit-chip star">★</span><span class="suit-chip wave">≈</span>
+    </div>
+    <h1 class="game-title">SKY<br>MENAGERIE</h1>
+    <p class="game-subtitle">— Duel of the Nine Skies —</p>
+    <p class="title-blurb">Summon sky-beasts to three lanes of heaven. Outwit the
+      Keeper of the Menagerie, break her guard, and bring her Moonheart to zero.</p>
+    <div class="title-buttons">
+      <button id="btn-start" class="btn btn-gold">⚔&nbsp; Begin the Duel</button>
+      <button id="btn-how" class="btn btn-ghost">How to Play</button>
+    </div>
+    <div class="title-legend">
+      <span><b class="c-comet">▲ Comet</b> strikes first</span>
+      <span><b class="c-moon">☾ Moon</b> drains life</span>
+      <span><b class="c-star">★ Star</b> shields &amp; heals</span>
+      <span><b class="c-wave">≈ Wave</b> venom &amp; tricks</span>
+    </div>
+  </div>
+  <div id="title-fan" aria-hidden="true"></div>
+</section>
+
+<!-- ======================= HOW TO ======================= -->
+<section id="how-screen" class="screen hidden">
+  <div class="panel how-panel">
+    <h2>How to Play</h2>
+    <ol>
+      <li><b>Starlight</b> is your energy. It refills each round and grows to 8.</li>
+      <li>Click a card in your hand, then click a glowing lane to summon it.
+          Spells ask for a target instead.</li>
+      <li>Press <b>End Turn</b> and your beasts attack: each fights the beast
+          across its lane, or strikes the enemy Moonheart if the lane is open.</li>
+      <li>Every lane blesses one suit — <b class="c-comet">Dawn ▲</b> empowers Comet,
+          <b class="c-star">Zenith ★</b> mends Star, <b class="c-moon">Dusk ☾</b> feeds Moon.</li>
+      <li>Abilities: <b>Swift</b> attacks at once · <b>Shield</b> ignores first damage ·
+          <b>Venom</b> slays anything it wounds · <b>Drain</b> heals your Moonheart ·
+          <b>Echo</b> draws a card when it falls.</li>
+      <li>Reduce the Keeper's Moonheart from 24 to 0 before she does the same to you.
+          Keys <kbd>1</kbd>–<kbd>7</kbd> pick a card, <kbd>Enter</kbd> ends the turn.</li>
+    </ol>
+    <button id="btn-how-back" class="btn btn-gold">Back</button>
+  </div>
+</section>
+
+<!-- ======================= TABLE ======================= -->
+<section id="table-screen" class="screen hidden">
+  <header id="topbar">
+    <div class="brand">✦ SKY MENAGERIE</div>
+    <div id="round-banner">Round 1</div>
+    <div class="top-actions">
+      <button id="btn-sound" class="btn btn-small" title="Toggle sound">♪</button>
+      <button id="btn-restart" class="btn btn-small">↻ Restart</button>
+    </div>
+  </header>
+
+  <div id="arena">
+    <aside id="log-panel">
+      <h3>Duel Chronicle</h3>
+      <ul id="log"></ul>
+    </aside>
+
+    <div id="board">
+      <div id="enemy-row" class="hero-row">
+        <div class="hero enemy" id="enemy-hero">
+          <div class="hero-portrait keeper"></div>
+          <div class="hero-meta">
+            <div class="hero-name">The Keeper</div>
+            <div class="hero-title">Warden of the Nine Skies</div>
+          </div>
+          <div class="moonheart" title="Moonheart"><span class="heart-icon">♥</span><span id="enemy-life">24</span></div>
+          <div class="hero-energy" id="enemy-energy"></div>
+          <div class="deck-count" id="enemy-deck" title="Cards left in deck">🂠 19</div>
+        </div>
+        <div id="enemy-hand" class="hand hand-enemy"></div>
+      </div>
+
+      <div id="lanes"></div>
+
+      <div id="player-row" class="hero-row">
+        <div class="hero player" id="player-hero">
+          <div class="hero-portrait duelist"></div>
+          <div class="hero-meta">
+            <div class="hero-name">You</div>
+            <div class="hero-title">Challenger of the Dawn</div>
+          </div>
+          <div class="moonheart" title="Moonheart"><span class="heart-icon">♥</span><span id="player-life">24</span></div>
+          <div class="hero-energy" id="player-energy"></div>
+          <div class="deck-count" id="player-deck" title="Cards left in deck">🂠 19</div>
+        </div>
+        <button id="btn-end" class="btn btn-gold btn-end">End Turn ⏵</button>
+      </div>
+
+      <div id="player-hand" class="hand hand-player"></div>
+      <div id="hint">Pick a card, then choose a lane.</div>
+    </div>
+  </div>
+
+  <div id="turn-flash" class="hidden"></div>
+  <div id="tooltip" class="hidden"></div>
+  <div id="fx-layer"></div>
+</section>
+
+<!-- ======================= END ======================= -->
+<section id="end-screen" class="screen hidden">
+  <div class="end-card">
+    <div id="end-emblem">☀</div>
+    <h2 id="end-title">VICTORY</h2>
+    <p id="end-text">The Keeper bows. The Nine Skies are yours.</p>
+    <div id="end-stats"></div>
+    <button id="btn-again" class="btn btn-gold">↻&nbsp; Duel Again</button>
+  </div>
+  <canvas id="confetti"></canvas>
+</section>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
