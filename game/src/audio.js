@@ -61,6 +61,8 @@ export const sfx = {
   freeze: () => { tone(2093, 0.3, { gain: 0.08, slide: -700 }); noise(0.25, { gain: 0.06, freq: 5200 }); },
   draw: () => noise(0.09, { gain: 0.05, freq: 3200 }),
   turn: () => tone(523, 0.16, { type: 'triangle', gain: 0.1 }),
+  resonance: () => [659, 880, 1319].forEach((f, i) => tone(f, 0.4, { type: 'triangle', gain: 0.13, delay: i * 0.09 })),
+  rebirth: () => { tone(330, 0.5, { type: 'sine', gain: 0.12, slide: 660 }); },
   win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, { type: 'triangle', gain: 0.14, delay: i * 0.13 })),
   lose: () => [392, 330, 262, 196].forEach((f, i) => tone(f, 0.55, { type: 'triangle', gain: 0.12, delay: i * 0.17 })),
 };

@@ -1,22 +1,29 @@
-// main.js — game flow and input: screens, card selection, lane targeting,
-// animated combat, the Keeper's turn, and staged screenshot scenes.
+// main.js — game flow and input: the Nine Skies campaign screen, deck
+// choice, card selection, lane targeting, animated combat, Resonance
+// banners, Keeper turns, end-of-duel rewards, and staged screenshot scenes.
 
 import {
   newDuel, startTurn, playBeast, playSpell, resolveCombat, endRound,
-  spellNeedsTarget, spellTargetSide, logLine, drawCard,
+  spellNeedsTarget, spellTargetSide, logLine, keeperName,
 } from './engine.js';
 import { keeperNextPlay } from './ai.js';
 import { renderAll, laneCardEl, heroEl, setHint, cardElement } from './render.js';
-import { SUITS, cardById } from './cards.js';
+import { SUITS, RARITIES, cardById } from './cards.js';
+import { STARTER_DECKS, deckById } from './decks.js';
+import { SKIES, ROMAN, skyByN, loadProgress, saveProgress, recordResult } from './campaign.js';
 import { startSky, floaterAt, sparksAt, shakeScreen, turnFlash, confetti } from './fx.js';
 import { sfx, startPad, setMuted, isMuted } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+let progress = loadProgress();
+let selectedSkyN = Math.min(progress.skyN || progress.unlocked, progress.unlocked);
+let selectedDeckId = progress.deckId;
 let state = null;
 let ui = { selected: null, targetLanes: null, targetBeasts: null, justDrew: [] };
 let busy = false;
+let resultRecorded = false;
 
 function show(screenId) {
   for (const id of ['title-screen', 'how-screen', 'table-screen', 'end-screen']) {
@@ -25,7 +32,81 @@ function show(screenId) {
 }
 function render() { renderAll(state, ui); }
 
+// ---------- campaign screen ----------
+function renderCampaign() {
+  const ladder = $('sky-ladder');
+  ladder.innerHTML = '';
+  // Highest sky at the top, like a climb.
+  [...SKIES].reverse().forEach((sky) => {
+    const locked = sky.n > progress.unlocked;
+    const cleared = progress.cleared.includes(sky.n);
+    const row = document.createElement('button');
+    row.className = `sky-row${locked ? ' locked' : ''}${cleared ? ' cleared' : ''}` +
+      `${sky.n === selectedSkyN ? ' selected' : ''}`;
+    row.disabled = locked;
+    row.innerHTML = `
+      <span class="sky-num" style="color:${SUITS[sky.suit].color}">${SUITS[sky.suit].glyph} ${ROMAN[sky.n - 1]}</span>
+      <span class="sky-name">${sky.name}</span>
+      <span class="sky-keeper">${locked ? '🔒 sealed' : `${sky.keeper} · ♥${sky.life}`}</span>
+      <span class="sky-state">${cleared ? '✓ conquered' : locked ? '' : sky.n === progress.unlocked && !cleared ? '▶ next' : 'open'}</span>`;
+    row.addEventListener('click', () => {
+      selectedSkyN = sky.n;
+      progress.skyN = sky.n;
+      saveProgress(progress);
+      sfx.select();
+      renderCampaign();
+    });
+    ladder.appendChild(row);
+  });
+
+  const sky = skyByN(selectedSkyN);
+  $('sky-detail').innerHTML =
+    `<b>Sky ${ROMAN[sky.n - 1]} — ${sky.name}.</b> ${sky.keeper}, ${sky.title} (♥${sky.life}). ` +
+    `${sky.blurb}<br><span class="sky-trait">${sky.trait.text}</span> ` +
+    `<span class="sky-reward">Reward: ${sky.reward}.</span>`;
+
+  const picker = $('deck-picker');
+  picker.innerHTML = '';
+  STARTER_DECKS.forEach((deck) => {
+    const sig = cardById(deck.signature);
+    const el = document.createElement('button');
+    el.className = `deck-option${deck.id === selectedDeckId ? ' selected' : ''}`;
+    el.innerHTML = `
+      <div class="deck-option-head"><span class="deck-glyphs">${deck.glyphs}</span>
+        <b>${deck.name}</b><span class="deck-style">${deck.style}</span></div>
+      <div class="deck-blurb">${deck.blurb}</div>
+      <div class="deck-sig">Signature: ✦ ${sig.name} (${sig.cost}✦ ${sig.power}/${sig.health})</div>`;
+    el.addEventListener('click', () => {
+      selectedDeckId = deck.id;
+      progress.deckId = deck.id;
+      saveProgress(progress);
+      sfx.select();
+      renderCampaign();
+    });
+    picker.appendChild(el);
+  });
+
+  $('btn-start').innerHTML = `⚔&nbsp; Duel ${sky.keeper} — Sky ${ROMAN[sky.n - 1]}`;
+  const clearedCount = progress.cleared.length;
+  $('progress-line').textContent = clearedCount === 9
+    ? '👑 All nine skies conquered — you are Keeper of the Nine Skies. Replay any sky!'
+    : `Progress: ${clearedCount}/9 skies conquered · ${progress.wins} wins in ${progress.duels} duels · saved on this device`;
+}
+
 // ---------- event animation ----------
+function resonanceBanner(suitKey, side) {
+  const suit = SUITS[suitKey];
+  const banner = $('resonance-banner');
+  banner.innerHTML = `<span style="color:${suit.color}">${suit.glyph} ${suit.name.toUpperCase()} RESONANCE ${suit.glyph}</span>` +
+    `<small>${side === 'player' ? 'You' : keeperName(state)}: ${suit.resonance}</small>`;
+  banner.classList.remove('hidden');
+  banner.style.animation = 'none';
+  void banner.offsetWidth;
+  banner.style.animation = '';
+  clearTimeout(resonanceBanner._t);
+  resonanceBanner._t = setTimeout(() => banner.classList.add('hidden'), 1500);
+}
+
 async function animateEvents(events) {
   for (const ev of events) {
     if (ev.type === 'summon') {
@@ -36,6 +117,18 @@ async function animateEvents(events) {
     } else if (ev.type === 'spell') {
       sfx.spell();
       await wait(300);
+    } else if (ev.type === 'resonance') {
+      sfx.resonance();
+      resonanceBanner(ev.suit, ev.side);
+      shakeScreen();
+      await wait(650);
+    } else if (ev.type === 'rally') {
+      sfx.heal();
+      for (let lane = 0; lane < 3; lane++) {
+        const el = laneCardEl(ev.side, lane);
+        if (el) { floaterAt(el, '+1/+1', 'heal'); sparksAt(el, '#ffd54a', 10); }
+      }
+      await wait(450);
     } else if (ev.type === 'hit') {
       sfx.hit();
       const el = laneCardEl(ev.side, ev.lane);
@@ -65,6 +158,12 @@ async function animateEvents(events) {
       floaterAt(el, '+2/+2', 'heal');
       sparksAt(el, '#ffd54a', 18);
       await wait(420);
+    } else if (ev.type === 'rebirth') {
+      sfx.rebirth();
+      const el = laneCardEl(ev.side, ev.lane);
+      floaterAt(el, '♻ REBORN', 'gold');
+      if (el) sparksAt(el, '#b388ff', 26);
+      await wait(600);
     } else if (ev.type === 'death') {
       sfx.death();
       const el = laneCardEl(ev.side, ev.lane);
@@ -93,8 +192,8 @@ async function animateCombat(attacks) {
 function clearSelection() {
   ui.selected = null; ui.targetLanes = null; ui.targetBeasts = null;
   setHint(state && state.turn === 'player' && !busy
-    ? 'Pick a card, then choose a lane. <b>End Turn</b> unleashes your beasts.'
-    : 'The Keeper is plotting…');
+    ? 'Pick a card, then choose a lane. Two of one suit triggers <b>Resonance</b>. <b>End Turn</b> attacks.'
+    : `${keeperName(state)} is plotting…`);
 }
 
 function selectCard(handIdx) {
@@ -109,19 +208,23 @@ function selectCard(handIdx) {
   sfx.select();
   ui.selected = handIdx;
   ui.targetLanes = null; ui.targetBeasts = null;
+  const pair = (state.player.playedThisTurn[card.suit] || 0) === 1
+    && !state.player.resonatedThisTurn[card.suit];
+  const pairNote = pair
+    ? ` <b>${SUITS[card.suit].glyph} Resonance:</b> ${SUITS[card.suit].resonance}.` : '';
   if (card.kind === 'beast') {
     ui.targetLanes = [0, 1, 2].filter((i) => !state.player.lanes[i]);
-    setHint(ui.targetLanes.length
+    setHint((ui.targetLanes.length
       ? `Summon <b>${card.name}</b> — click a glowing lane.`
-      : 'Every lane is occupied. End your turn to attack.');
+      : 'Every lane is occupied. End your turn to attack.') + pairNote);
   } else if (spellNeedsTarget(card)) {
     const side = spellTargetSide(card, 'player');
     ui.targetBeasts = [0, 1, 2]
       .filter((i) => state[side].lanes[i])
       .map((lane) => ({ side, lane }));
-    setHint(ui.targetBeasts.length
+    setHint((ui.targetBeasts.length
       ? `Cast <b>${card.name}</b> — click a highlighted beast.`
-      : `No valid target for <b>${card.name}</b> right now.`);
+      : `No valid target for <b>${card.name}</b> right now.`) + pairNote);
   } else {
     castSelected(null);
     return;
@@ -161,14 +264,14 @@ async function endPlayerTurn() {
   await animateCombat(resolveCombat(state, 'player'));
   if (maybeGameOver()) return;
 
-  // Keeper's turn.
-  turnFlash('THE KEEPER');
+  // Keeper's turn — her temperament comes from her sky.
+  turnFlash(keeperName(state).toUpperCase());
   sfx.turn();
   startTurn(state, 'enemy');
   render();
   await wait(650);
   let guard = 0;
-  while (!state.over && guard++ < 8) {
+  while (!state.over && guard++ < 10) {
     const play = keeperNextPlay(state);
     if (!play) break;
     const events = play.kind === 'beast'
@@ -205,34 +308,88 @@ function maybeGameOver() {
 }
 
 function showEnd() {
+  const sky = state.meta.sky;
   const won = state.over === 'player';
   const draw = state.over === 'draw';
+  let outcome = { newlyUnlocked: null, firstClear: false };
+  if (!resultRecorded && sky) {
+    outcome = recordResult(progress, sky.n, won);
+    resultRecorded = true;
+  }
   $('end-screen').classList.toggle('defeat', !won);
-  $('end-emblem').textContent = won ? '☀' : draw ? '☾' : '🌑';
+  $('end-emblem').textContent = won ? (sky && sky.n === 9 ? '👑' : '☀') : draw ? '☾' : '🌑';
   $('end-title').textContent = won ? 'VICTORY' : draw ? 'STALEMATE' : 'DEFEAT';
-  $('end-text').textContent = won
-    ? 'The Keeper bows. The Nine Skies are yours, Challenger of the Dawn.'
-    : draw
-      ? 'Both Moonhearts gutter out together. The Menagerie keeps its secrets.'
-      : 'The Keeper gathers your beasts into the dark. The skies remain hers… this time.';
+  const banner = $('end-banner');
+  if (won && sky) {
+    $('end-text').innerHTML =
+      `<b>Sky ${ROMAN[sky.n - 1]} — ${sky.name}</b> is conquered. ${sky.keeper} bows: ${sky.quote}`;
+    banner.innerHTML = outcome.newlyUnlocked
+      ? `✦ <b>Sky ${ROMAN[outcome.newlyUnlocked.n - 1]} unlocked: ${outcome.newlyUnlocked.name}</b> — ` +
+        `${outcome.newlyUnlocked.keeper} awaits. &nbsp;·&nbsp; ${sky.reward} earned.`
+      : sky.n === 9
+        ? `👑 <b>All nine skies are yours.</b> ${sky.reward}.`
+        : `✦ ${sky.reward} — sky already conquered, glory refreshed.`;
+    banner.className = 'end-banner unlock';
+  } else if (draw) {
+    $('end-text').textContent =
+      'Both Moonhearts gutter out together. The Menagerie keeps its secrets — duel again.';
+    banner.className = 'hidden';
+  } else if (sky) {
+    const remaining = 9 - progress.cleared.length;
+    $('end-text').innerHTML =
+      `<b>${sky.keeper}</b> keeps <b>Sky ${ROMAN[sky.n - 1]} — ${sky.name}</b>. ${sky.quote}` +
+      `<br><span class="end-tip">Tip: ${sky.tip}</span>`;
+    banner.innerHTML =
+      `Skies remaining: <b>${remaining} of 9</b> · your Moonheart fell in round ${state.round} ` +
+      `with ${sky.keeper} at ♥${Math.max(0, state.enemy.life)}. Change deck or retry the sky.`;
+    banner.className = 'end-banner defeat-banner';
+  }
+  const s = state.stats;
   $('end-stats').innerHTML = `
     <div class="end-stat"><div class="v">${state.round}</div><div class="k">ROUNDS</div></div>
-    <div class="end-stat"><div class="v">${state.stats.played}</div><div class="k">CARDS PLAYED</div></div>
-    <div class="end-stat"><div class="v">${state.stats.slain}</div><div class="k">BEASTS SLAIN</div></div>
-    <div class="end-stat"><div class="v">${state.stats.damageDealt}</div><div class="k">DAMAGE DEALT</div></div>`;
+    <div class="end-stat"><div class="v">${s.played}</div><div class="k">CARDS PLAYED</div></div>
+    <div class="end-stat"><div class="v">${s.slain}</div><div class="k">BEASTS SLAIN</div></div>
+    <div class="end-stat"><div class="v">${s.damageDealt}</div><div class="k">DAMAGE DEALT</div></div>
+    <div class="end-stat"><div class="v">${s.resonance}</div><div class="k">RESONANCES</div></div>`;
+  const nextBtn = $('btn-next');
+  if (won && sky && sky.n < 9 && progress.unlocked > sky.n) {
+    nextBtn.textContent = `Sky ${ROMAN[sky.n]}: ${skyByN(sky.n + 1).name} ⏵`;
+    nextBtn.classList.remove('hidden');
+    nextBtn.onclick = () => { selectedSkyN = sky.n + 1; startDuel(); };
+  } else {
+    nextBtn.classList.add('hidden');
+  }
+  $('btn-again').innerHTML = won ? '↻&nbsp; Replay Sky' : '↻&nbsp; Retry Sky';
   show('end-screen');
   if (won) { sfx.win(); confetti(); } else sfx.lose();
 }
 
 function startDuel(seed) {
-  state = newDuel(seed);
+  const sky = skyByN(selectedSkyN);
+  const deck = deckById(selectedDeckId);
+  state = newDuel(seed, {
+    playerSpec: deck.spec,
+    enemySpec: sky.spec,
+    playerLife: 24,
+    enemyLife: sky.life,
+    meta: { sky, deckName: deck.name },
+  });
   busy = false;
+  resultRecorded = false;
   ui = { selected: null, targetLanes: null, targetBeasts: null, justDrew: [] };
   $('btn-end').disabled = false;
+  $('resonance-banner').classList.add('hidden');
   show('table-screen');
   clearSelection();
   render();
   startPad();
+}
+
+function backToTitle() {
+  progress = loadProgress();
+  selectedSkyN = Math.min(selectedSkyN, progress.unlocked);
+  renderCampaign();
+  show('title-screen');
 }
 
 // ---------- wiring ----------
@@ -241,8 +398,10 @@ function wire() {
   $('btn-how').addEventListener('click', () => show('how-screen'));
   $('btn-how-back').addEventListener('click', () => show('title-screen'));
   $('btn-again').addEventListener('click', () => startDuel());
-  $('btn-restart').addEventListener('click', () => startDuel());
   $('btn-end').addEventListener('click', endPlayerTurn);
+  $('btn-end-title').addEventListener('click', backToTitle);
+  $('btn-restart').addEventListener('click', () => startDuel());
+  $('btn-quit').addEventListener('click', backToTitle);
   $('btn-sound').addEventListener('click', (e) => {
     setMuted(!isMuted());
     e.currentTarget.textContent = isMuted() ? '✕' : '♪';
@@ -267,7 +426,6 @@ function wire() {
     }
   });
 
-  // Tooltip follows hovered cards.
   const tip = $('tooltip');
   document.addEventListener('mousemove', (e) => {
     const el = e.target.closest('.card');
@@ -275,16 +433,19 @@ function wire() {
     const card = cardById(el.dataset.cardId);
     if (!card) { tip.classList.add('hidden'); return; }
     const suit = SUITS[card.suit];
-    tip.innerHTML = `<b>${card.name}</b> · ${suit.glyph} ${suit.name} ${card.kind}<br>
-      Cost ${card.cost} ✦${card.kind === 'beast' ? ` · ⚔ ${card.power} · ♥ ${card.health}` : ''}<br>${card.text}`;
+    tip.innerHTML = `<b>${card.name}</b> · ${suit.glyph} ${suit.name} ${card.kind} · ` +
+      `<span style="color:${RARITIES[card.rarity].color}">${RARITIES[card.rarity].gem} ${RARITIES[card.rarity].name}</span><br>` +
+      `Cost ${card.cost} ✦${card.kind === 'beast' ? ` · ⚔ ${card.power} · ♥ ${card.health}` : ''}<br>${card.text}` +
+      `<br><span class="tip-res">${suit.glyph} Resonance pair: ${suit.resonance}.</span>`;
     tip.classList.remove('hidden');
     tip.style.left = `${Math.min(innerWidth - 270, e.clientX + 18)}px`;
-    tip.style.top = `${Math.max(10, e.clientY - 90)}px`;
+    tip.style.top = `${Math.max(10, e.clientY - 110)}px`;
   });
 
   document.addEventListener('keydown', (e) => {
     if ($('table-screen').classList.contains('hidden')) {
-      if (e.key === 'Enter') startDuel();
+      if (e.key === 'Enter' && !$('title-screen').classList.contains('hidden')) startDuel();
+      if (e.key === 'Escape') backToTitle();
       return;
     }
     if (e.key >= '1' && e.key <= '8') selectCard(Number(e.key) - 1);
@@ -292,7 +453,6 @@ function wire() {
     else if (e.key === 'Escape') { clearSelection(); render(); }
   });
 
-  // Idle pulse on End Turn when nothing affordable remains.
   setInterval(() => {
     if (!state || busy || state.turn !== 'player' || state.over) return;
     const anyPlay = state.player.hand.some((c) => c.cost <= state.player.energy &&
@@ -301,68 +461,116 @@ function wire() {
   }, 600);
 }
 
-// Title-screen fan of hero cards.
+// Title-screen fan of legendary hero cards, fully inside the card frame.
 function titleFan() {
   const fan = $('title-fan');
-  ['solar-drake', 'eclipse-wyrm', 'zenith-whale', 'storm-kraken', 'halo-lion'].forEach((id, i) => {
+  ['solar-drake', 'eclipse-wyrm', 'zenith-whale', 'storm-kraken'].forEach((id, i) => {
     const el = cardElement(cardById(id));
-    el.style.transform = `rotate(${(i - 2) * 9}deg) translateY(${Math.abs(i - 2) * 14}px)`;
+    el.style.transform = `scale(.92) rotate(${(i - 1.5) * 7}deg) translateY(${Math.abs(i - 1.5) * 10}px)`;
     fan.appendChild(el);
   });
 }
 
 // ---------- staged screenshot scenes (?shot=cover|title|win|loss) ----------
-// Real game states, arranged deterministically so screenshots show the duel
-// at its richest: full lanes, both hands, life totals and energy.
+// Real game states arranged deterministically: a mid-climb campaign screen,
+// a Resonance turn against a mid-ladder Keeper, and two different endings.
 function stageScene(name) {
-  if (name === 'title') { show('title-screen'); return; }
-  state = newDuel(20261218);
+  if (name === 'title') {
+    progress = { unlocked: 4, cleared: [1, 2, 3], deckId: 'moonlit-drain', skyN: 4, wins: 5, duels: 8 };
+    selectedSkyN = 4;
+    selectedDeckId = 'moonlit-drain';
+    renderCampaign();
+    show('title-screen');
+    return;
+  }
+  const sky = skyByN(name === 'loss' ? 4 : 3);
+  selectedSkyN = sky.n;
+  selectedDeckId = 'comet-rush';
+  state = newDuel(20261218, {
+    playerSpec: deckById('comet-rush').spec,
+    enemySpec: sky.spec,
+    playerLife: 24,
+    enemyLife: sky.life,
+    meta: { sky, deckName: 'Comet Rush' },
+  });
   busy = true;
   const put = (side, lane, id, mods = {}) => {
     const card = cardById(id);
     state[side].lanes[lane] = {
       ...card, uid: 900 + lane + (side === 'enemy' ? 10 : 0),
       maxHealth: card.health, buffPower: 0,
-      shieldUp: card.ability === 'shield', ready: side === 'player',
-      frozen: false, justPlayed: false, ...mods,
+      shieldUp: card.ability === 'shield', reborn: false,
+      ready: side === 'player', frozen: false, justPlayed: false, ...mods,
     };
   };
-  put('enemy', 0, 'meteor-boar', { health: 3 });
-  put('enemy', 1, 'halo-lion');
-  put('enemy', 2, 'night-owl', { health: 2 });
+  put('enemy', 0, 'reef-serpent', { health: 3 });
+  put('enemy', 1, 'mirror-siren');
+  put('enemy', 2, 'riptide-shark', { health: 2 });
   put('player', 0, 'ember-fox');
-  put('player', 1, 'aegis-turtle', { buffPower: 2, health: 8, maxHealth: 8 });
-  put('player', 2, 'veil-cat');
-  state.round = 5;
-  state.enemy.life = 15;
-  state.player.life = 18;
-  state.enemy.maxEnergy = 7; state.enemy.energy = 2;
-  state.player.maxEnergy = 7; state.player.energy = 5;
-  state.player.hand = ['solar-drake', 'cometfall', 'dawn-lamb', 'second-wind', 'reef-serpent']
+  put('player', 1, 'solar-drake');
+  put('player', 2, 'meteor-boar', { health: 3 });
+  state.round = 6;
+  state.enemy.life = 13;
+  state.player.life = 17;
+  state.enemy.maxEnergy = 8; state.enemy.energy = 1;
+  state.player.maxEnergy = 8; state.player.energy = 5;
+  state.player.hand = ['ash-cheetah', 'cometfall', 'supernova', 'undertow', 'dawn-lamb']
     .map((id) => ({ ...cardById(id) }));
   state.enemy.hand = state.enemy.hand.slice(0, 4);
+  state.player.playedThisTurn = { comet: 2, wave: 1 };
+  state.player.resonatedThisTurn = { comet: true };
+  state.enemy.playedThisTurn = { wave: 1 };
   state.log = [
-    'The duel begins. <b>Your move.</b>',
+    `Sky ${sky.n} — <b>${sky.name}</b>. ${sky.keeper} awaits. <b>Your move.</b>`,
+    `Trait: <b>${sky.trait.text}</b>`,
     'You summon <b>Ember Fox</b> to the DAWN.',
-    'The Keeper summons <b>Halo Lion</b> to the ZENITH.',
-    '<b>Starblessing</b> gilds <b>Aegis Turtle</b> (+2/+2).',
-    '<b>Meteor Boar</b> clashes with <b>Ember Fox</b> in the DAWN.',
-    'Round 5 — your move.',
+    `${sky.keeper} summons <b>Reef Serpent</b> to the DAWN.`,
+    '<b>Meteor Boar</b>’s thorns bite back for 2.',
+    'You summon <b>Solar Drake</b> ✦ to the ZENITH.',
+    '▲ <b>Comet Resonance!</b> Your second Comet card — deal 2 damage to the enemy Moonheart.',
+    `<b>Solar Drake</b> strikes ${sky.keeper} for <b>7</b>!`,
+    'Round 6 — your move.',
   ];
-  ui = { selected: 1, targetLanes: null, targetBeasts: [{ side: 'enemy', lane: 0 }, { side: 'enemy', lane: 2 }], justDrew: [] };
+  ui = { selected: null, targetLanes: null, targetBeasts: null, justDrew: [] };
   show('table-screen');
-  setHint('Cast <b>Cometfall</b> — click a highlighted beast. <b>End Turn</b> unleashes your beasts.');
+  setHint('▲ <b>Comet Resonance</b> triggered! Play a Wave card to draw + refund. <b>End Turn</b> attacks.');
   render();
+  resonanceBanner('comet', 'player');
+  clearTimeout(resonanceBanner._t); // keep the banner up for the cover shot
+  $('resonance-banner').classList.add('staged');
   if (name === 'win' || name === 'loss') {
+    $('resonance-banner').classList.add('hidden');
+    // Staged endings use their own sky context and honest, different numbers.
+    const endSky = skyByN(name === 'win' ? 2 : 4);
+    state.meta.sky = endSky;
+    progress = name === 'win'
+      ? { unlocked: 3, cleared: [1, 2], deckId: 'comet-rush', skyN: 2, wins: 3, duels: 5 }
+      : { unlocked: 4, cleared: [1, 2, 3], deckId: 'comet-rush', skyN: 4, wins: 5, duels: 9 };
+    resultRecorded = true; // staged: do not touch saved progress
     state.over = name === 'win' ? 'player' : 'enemy';
-    state.stats = { played: 14, slain: 6, damageDealt: 31 };
-    if (name === 'win') state.enemy.life = 0; else state.player.life = 0;
+    state.round = name === 'win' ? 8 : 11;
+    state.stats = name === 'win'
+      ? { played: 17, slain: 7, damageDealt: 26, resonance: 3, spells: 4, biggestHit: 7 }
+      : { played: 19, slain: 4, damageDealt: 14, resonance: 1, spells: 5, biggestHit: 5 };
+    if (name === 'win') { state.enemy.life = 0; state.player.life = 9; }
+    else { state.player.life = 0; state.enemy.life = 13; }
+    // Show the unlock banner exactly as a real first clear would.
     showEnd();
+    if (name === 'win') {
+      const banner = $('end-banner');
+      banner.innerHTML = '✦ <b>Sky III unlocked: Tideglass Shallows</b> — Maris awaits. ' +
+        '&nbsp;·&nbsp; Title: Cinderproof earned.';
+      banner.className = 'end-banner unlock';
+      const nextBtn = $('btn-next');
+      nextBtn.textContent = 'Sky III: Tideglass Shallows ⏵';
+      nextBtn.classList.remove('hidden');
+    }
   }
 }
 
 startSky();
 titleFan();
+renderCampaign();
 wire();
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot) stageScene(shot);

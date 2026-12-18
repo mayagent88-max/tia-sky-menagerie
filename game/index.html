@@ -5,35 +5,51 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sky Menagerie — Duel of the Nine Skies</title>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✦</text></svg>">
 </head>
 <body>
 <canvas id="sky"></canvas>
 <div id="vignette"></div>
 
-<!-- ======================= TITLE ======================= -->
+<!-- ======================= TITLE / CAMPAIGN ======================= -->
 <section id="title-screen" class="screen">
-  <div class="title-stars" aria-hidden="true"></div>
-  <div class="title-card">
-    <div class="title-suits" aria-hidden="true">
-      <span class="suit-chip comet">▲</span><span class="suit-chip moon">☾</span>
-      <span class="suit-chip star">★</span><span class="suit-chip wave">≈</span>
+  <div class="title-layout">
+    <div class="title-card">
+      <div class="title-suits" aria-hidden="true">
+        <span class="suit-chip comet">▲</span><span class="suit-chip moon">☾</span>
+        <span class="suit-chip star">★</span><span class="suit-chip wave">≈</span>
+      </div>
+      <h1 class="game-title">SKY<br>MENAGERIE</h1>
+      <p class="game-subtitle">— Duel of the Nine Skies —</p>
+      <p class="title-blurb">Climb nine skies, each ruled by its own Keeper.
+        Summon sky-beasts to three lanes, trigger suit <b>Resonance</b>, and
+        bring every Keeper’s Moonheart to zero.</p>
+      <div id="title-fan" aria-hidden="true"></div>
+      <div class="title-features">
+        <span>40 cards</span><span>3 starter decks</span><span>9 Keepers</span>
+        <span>suit Resonance</span><span>legendary foil</span>
+      </div>
+      <div class="title-legend">
+        <span><b class="c-comet">▲ Comet</b> strikes first</span>
+        <span><b class="c-moon">☾ Moon</b> drains life</span>
+        <span><b class="c-star">★ Star</b> shields &amp; heals</span>
+        <span><b class="c-wave">≈ Wave</b> venom &amp; tricks</span>
+      </div>
     </div>
-    <h1 class="game-title">SKY<br>MENAGERIE</h1>
-    <p class="game-subtitle">— Duel of the Nine Skies —</p>
-    <p class="title-blurb">Summon sky-beasts to three lanes of heaven. Outwit the
-      Keeper of the Menagerie, break her guard, and bring her Moonheart to zero.</p>
-    <div class="title-buttons">
-      <button id="btn-start" class="btn btn-gold">⚔&nbsp; Begin the Duel</button>
-      <button id="btn-how" class="btn btn-ghost">How to Play</button>
-    </div>
-    <div class="title-legend">
-      <span><b class="c-comet">▲ Comet</b> strikes first</span>
-      <span><b class="c-moon">☾ Moon</b> drains life</span>
-      <span><b class="c-star">★ Star</b> shields &amp; heals</span>
-      <span><b class="c-wave">≈ Wave</b> venom &amp; tricks</span>
+
+    <div class="campaign-card">
+      <h2 class="campaign-head">✦ THE NINE SKIES ✦</h2>
+      <div id="sky-ladder"></div>
+      <div id="sky-detail"></div>
+      <h3 class="deck-head">CHOOSE YOUR DECK</h3>
+      <div id="deck-picker"></div>
+      <div class="title-buttons">
+        <button id="btn-start" class="btn btn-gold">⚔&nbsp; Begin the Duel</button>
+        <button id="btn-how" class="btn btn-ghost">How to Play</button>
+      </div>
+      <div id="progress-line"></div>
     </div>
   </div>
-  <div id="title-fan" aria-hidden="true"></div>
 </section>
 
 <!-- ======================= HOW TO ======================= -->
@@ -41,18 +57,27 @@
   <div class="panel how-panel">
     <h2>How to Play</h2>
     <ol>
+      <li><b>The climb:</b> nine skies, nine Keepers — each with her own deck,
+          Moonheart, trait and temperament. Win to unlock the next sky;
+          progress is saved on this device.</li>
       <li><b>Starlight</b> is your energy. It refills each round and grows to 8.</li>
       <li>Click a card in your hand, then click a glowing lane to summon it.
-          Spells ask for a target instead.</li>
-      <li>Press <b>End Turn</b> and your beasts attack: each fights the beast
-          across its lane, or strikes the enemy Moonheart if the lane is open.</li>
+          Spells ask for a target instead. Press <b>End Turn</b> and your beasts
+          attack across their lanes — or strike the enemy Moonheart if open.</li>
+      <li><b>Resonance:</b> play two cards of one suit in a turn to trigger it —
+          <b class="c-comet">▲ Comet</b> burns the enemy for 2,
+          <b class="c-moon">☾ Moon</b> mends you for 3,
+          <b class="c-star">★ Star</b> rallies your beasts +1/+1,
+          <b class="c-wave">≈ Wave</b> draws and refunds Starlight.
+          Glowing cards complete a pair.</li>
       <li>Every lane blesses one suit — <b class="c-comet">Dawn ▲</b> empowers Comet,
           <b class="c-star">Zenith ★</b> mends Star, <b class="c-moon">Dusk ☾</b> feeds Moon.</li>
-      <li>Abilities: <b>Swift</b> attacks at once · <b>Shield</b> ignores first damage ·
+      <li>Abilities: <b>Swift</b> attacks at once · <b>Shield</b> ignores first hit ·
           <b>Venom</b> slays anything it wounds · <b>Drain</b> heals your Moonheart ·
-          <b>Echo</b> draws a card when it falls.</li>
-      <li>Reduce the Keeper's Moonheart from 24 to 0 before she does the same to you.
-          Keys <kbd>1</kbd>–<kbd>7</kbd> pick a card, <kbd>Enter</kbd> ends the turn.</li>
+          <b>Echo</b> draws when it falls · <b>Thorns</b> bites its attacker for 2 ·
+          <b>Rebirth</b> returns once at 1 health. Rarity: ● common ◆ rare ✦ legendary.</li>
+      <li>Keys <kbd>1</kbd>–<kbd>8</kbd> pick a card, <kbd>Enter</kbd> ends the turn,
+          <kbd>Esc</kbd> cancels.</li>
     </ol>
     <button id="btn-how-back" class="btn btn-gold">Back</button>
   </div>
@@ -65,14 +90,26 @@
     <div id="round-banner">Round 1</div>
     <div class="top-actions">
       <button id="btn-sound" class="btn btn-small" title="Toggle sound">♪</button>
+      <button id="btn-quit" class="btn btn-small" title="Back to the Nine Skies">☰ Skies</button>
       <button id="btn-restart" class="btn btn-small">↻ Restart</button>
     </div>
   </header>
 
   <div id="arena">
     <aside id="log-panel">
-      <h3>Duel Chronicle</h3>
+      <div id="sky-panel">
+        <h3 id="sky-panel-title">SKY I</h3>
+        <div id="sky-panel-body"></div>
+      </div>
+      <h3 class="chronicle-head">DUEL CHRONICLE</h3>
       <ul id="log"></ul>
+      <div id="resonance-guide">
+        <h4>RESONANCE — 2 of a suit in one turn</h4>
+        <div><b class="c-comet">▲ Comet</b> burn enemy for 2</div>
+        <div><b class="c-moon">☾ Moon</b> mend yourself for 3</div>
+        <div><b class="c-star">★ Star</b> your beasts +1/+1</div>
+        <div><b class="c-wave">≈ Wave</b> draw + refund 1 ✦</div>
+      </div>
     </aside>
 
     <div id="board">
@@ -80,12 +117,13 @@
         <div class="hero enemy" id="enemy-hero">
           <div class="hero-portrait keeper"></div>
           <div class="hero-meta">
-            <div class="hero-name">The Keeper</div>
-            <div class="hero-title">Warden of the Nine Skies</div>
+            <div class="hero-name" id="enemy-name">The Keeper</div>
+            <div class="hero-title" id="enemy-title">Warden of the Nine Skies</div>
+            <div class="resonance-row" id="enemy-resonance" title="Resonance this turn"></div>
           </div>
           <div class="moonheart" title="Moonheart"><span class="heart-icon">♥</span><span id="enemy-life">24</span></div>
           <div class="hero-energy" id="enemy-energy"></div>
-          <div class="deck-count" id="enemy-deck" title="Cards left in deck">🂠 19</div>
+          <div class="deck-count" id="enemy-deck" title="Cards left in deck">Deck 19</div>
         </div>
         <div id="enemy-hand" class="hand hand-enemy"></div>
       </div>
@@ -97,11 +135,12 @@
           <div class="hero-portrait duelist"></div>
           <div class="hero-meta">
             <div class="hero-name">You</div>
-            <div class="hero-title">Challenger of the Dawn</div>
+            <div class="hero-title" id="player-title">Challenger of the Dawn</div>
+            <div class="resonance-row" id="player-resonance" title="Resonance this turn"></div>
           </div>
           <div class="moonheart" title="Moonheart"><span class="heart-icon">♥</span><span id="player-life">24</span></div>
           <div class="hero-energy" id="player-energy"></div>
-          <div class="deck-count" id="player-deck" title="Cards left in deck">🂠 19</div>
+          <div class="deck-count" id="player-deck" title="Cards left in deck">Deck 19</div>
         </div>
         <button id="btn-end" class="btn btn-gold btn-end">End Turn ⏵</button>
       </div>
@@ -111,6 +150,7 @@
     </div>
   </div>
 
+  <div id="resonance-banner" class="hidden"></div>
   <div id="turn-flash" class="hidden"></div>
   <div id="tooltip" class="hidden"></div>
   <div id="fx-layer"></div>
@@ -121,9 +161,14 @@
   <div class="end-card">
     <div id="end-emblem">☀</div>
     <h2 id="end-title">VICTORY</h2>
-    <p id="end-text">The Keeper bows. The Nine Skies are yours.</p>
+    <p id="end-text">The Keeper bows.</p>
+    <div id="end-banner" class="hidden"></div>
     <div id="end-stats"></div>
-    <button id="btn-again" class="btn btn-gold">↻&nbsp; Duel Again</button>
+    <div class="end-buttons">
+      <button id="btn-next" class="btn btn-gold hidden">Next Sky ⏵</button>
+      <button id="btn-again" class="btn btn-gold">↻&nbsp; Duel Again</button>
+      <button id="btn-end-title" class="btn btn-ghost">☰ Nine Skies</button>
+    </div>
   </div>
   <canvas id="confetti"></canvas>
 </section>

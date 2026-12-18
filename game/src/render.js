@@ -1,16 +1,19 @@
 // render.js — turns duel state into DOM: hero plaques, the three lanes,
-// both hands, energy pips and the chronicle. Pure presentation, no rules.
+// both hands, energy pips, Resonance tracker, campaign panel and the
+// chronicle. Pure presentation, no rules.
 
-import { SUITS, cardArt } from './cards.js';
+import { SUITS, RARITIES, cardArt } from './cards.js';
 import { LANES, effectivePower } from './engine.js';
+import { ROMAN } from './campaign.js';
 
 const $ = (id) => document.getElementById(id);
 
 export function cardElement(card, opts = {}) {
   const el = document.createElement('div');
-  el.className = `card suit-${card.suit}${card.kind === 'spell' ? ' spell' : ''}`;
+  el.className = `card suit-${card.suit} rarity-${card.rarity}${card.kind === 'spell' ? ' spell' : ''}`;
   if (opts.extraClass) el.classList.add(opts.extraClass);
   const suit = SUITS[card.suit];
+  const rarity = RARITIES[card.rarity];
   const stats = card.kind === 'beast'
     ? `<div class="stat power" title="Power">${opts.power ?? card.power}</div>
        <div class="stat health${card.health < (card.maxHealth ?? card.health) ? ' hurt' : ''}" title="Health">${card.health}</div>`
@@ -21,10 +24,12 @@ export function cardElement(card, opts = {}) {
     ${card.shieldUp ? '<div class="shield-badge" title="Shield up">⛨</div>' : ''}
     ${card.buffPower ? `<div class="buff-badge">+${card.buffPower}/+${card.buffPower}</div>` : ''}
     ${card.frozen ? '<div class="sleep-mark" title="Frozen">❄</div>' : ''}
+    ${card.reborn ? '<div class="reborn-badge" title="Reborn — no second return">♻</div>' : ''}
     ${!card.ready && card.kind === 'beast' && opts.inLane && !card.frozen ? '<div class="sleep-mark" title="Resting">💤</div>' : ''}
     <div class="art">${cardArt(card)}</div>
     <div class="name">${card.name}</div>
     <div class="ability">${card.text}</div>
+    <div class="rarity-gem" style="color:${rarity.color}" title="${rarity.name}">${rarity.gem}</div>
     <div class="stats">${stats}</div>`;
   el.dataset.cardId = card.id;
   return el;
@@ -38,16 +43,45 @@ function energyPips(side) {
   return html + `<span class="energy-num">${side.energy}/${side.maxEnergy} ✦</span>`;
 }
 
+// Resonance tracker: one chip per suit showing cards played this turn;
+// a lit chip means Resonance already triggered, a half chip means one more
+// card of that suit will trigger it.
+function resonanceChips(state, side) {
+  const s = state[side];
+  return Object.entries(SUITS).map(([key, suit]) => {
+    const n = s.playedThisTurn[key] || 0;
+    const done = s.resonatedThisTurn[key];
+    const cls = done ? 'res-done' : n === 1 ? 'res-primed' : '';
+    const label = done ? '✦' : n === 1 ? '×1' : '·';
+    return `<span class="res-chip ${cls}" style="--suit:${suit.color}"
+      title="${suit.name} Resonance: ${suit.resonance}">${suit.glyph}<b>${label}</b></span>`;
+  }).join('');
+}
+
 export function renderAll(state, ui) {
-  $('round-banner').textContent = `✦ Round ${state.round} ✦`;
+  const sky = state.meta.sky;
+  $('round-banner').textContent = sky
+    ? `Sky ${ROMAN[sky.n - 1]} · Round ${state.round}`
+    : `✦ Round ${state.round} ✦`;
   $('enemy-life').textContent = Math.max(0, state.enemy.life);
   $('player-life').textContent = Math.max(0, state.player.life);
   $('enemy-energy').innerHTML = energyPips(state.enemy);
   $('player-energy').innerHTML = energyPips(state.player);
-  $('enemy-deck').textContent = `🂠 ${state.enemy.deck.length}`;
-  $('player-deck').textContent = `🂠 ${state.player.deck.length}`;
+  $('enemy-deck').textContent = `Deck ${state.enemy.deck.length}`;
+  $('player-deck').textContent = `Deck ${state.player.deck.length}`;
+  $('player-resonance').innerHTML = resonanceChips(state, 'player');
+  $('enemy-resonance').innerHTML = resonanceChips(state, 'enemy');
 
-  // Enemy hand: face-down backs.
+  if (sky) {
+    $('enemy-name').textContent = sky.keeper;
+    $('enemy-title').textContent = sky.title;
+    $('sky-panel-title').textContent = `SKY ${ROMAN[sky.n - 1]} — ${sky.name.toUpperCase()}`;
+    $('sky-panel-body').innerHTML =
+      `<b>${sky.keeper}</b>, ${sky.title}.<br>${sky.trait.text}<br>` +
+      `<span class="sky-objective">Objective: bring her Moonheart (${sky.life}) to zero.</span>`;
+  }
+  if (state.meta.deckName) $('player-title').textContent = `${state.meta.deckName} deck`;
+
   const eh = $('enemy-hand');
   eh.innerHTML = '';
   state.enemy.hand.forEach(() => {
@@ -106,13 +140,19 @@ function renderPlayerHand(state, ui) {
     if (card.cost > state.player.energy) el.classList.add('unaffordable');
     if (ui.selected === i) el.classList.add('selected');
     if (ui.justDrew && ui.justDrew.includes(card)) el.classList.add('dealt');
+    // Resonance hint: this card would complete a pair.
+    const s = state.player;
+    if ((s.playedThisTurn[card.suit] || 0) === 1 && !s.resonatedThisTurn[card.suit]
+        && card.cost <= s.energy) {
+      el.classList.add('resonance-ready');
+    }
     hand.appendChild(el);
   });
 }
 
 function renderLog(state) {
   const log = $('log');
-  log.innerHTML = state.log.slice(-14).map((l) => `<li>${l}</li>`).join('');
+  log.innerHTML = state.log.slice(-16).map((l) => `<li>${l}</li>`).join('');
   log.scrollTop = log.scrollHeight;
 }
 
